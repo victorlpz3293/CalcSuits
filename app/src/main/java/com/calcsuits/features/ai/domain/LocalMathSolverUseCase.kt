@@ -43,6 +43,34 @@ class LocalMathSolverUseCase @Inject constructor() {
         val trimmed = rawInput.trim()
         val ir = MathIrNormalizer.normalize(trimmed)
         val clean = if (ir.ok) ir.normalized else trimmed.replace("²", "^2").replace(",", ".")
+
+        // Never route syntactically valid symbolic/multivariable formulas into MathExpressionEvaluator
+        // or pretend to numerically solve them.
+        if (ir.compatibility == SolverCompatibility.SYMBOLIC_UNSUPPORTED) {
+            val steps = buildList {
+                add(UiText.StringResource(R.string.solver_symbolic_recognized_step, ir.normalized))
+                if (ir.variables.isNotEmpty()) {
+                    add(
+                        UiText.StringResource(
+                            R.string.solver_symbolic_variables_step,
+                            ir.variables.joinToString(", "),
+                        )
+                    )
+                }
+                add(UiText.StringResource(R.string.solver_symbolic_limitation_step))
+            }
+            return SolverRecord(
+                id = recordId,
+                input = trimmed,
+                normalizedExpression = ir.normalized,
+                headline = UiText.StringResource(R.string.solver_symbolic_unsupported_headline),
+                steps = steps,
+                isError = false,
+                graphExpression = null,
+                fromOcr = fromOcr,
+            )
+        }
+
         val evaluator = MathExpressionEvaluator(MathContext(14, RoundingMode.HALF_UP), useRadians = useRadians)
 
         val pctRegex = Regex("""^(-?\d+(?:\.\d+)?)\s*%\s*(?:de|of)\s*(-?\d+(?:\.\d+)?)$""", RegexOption.IGNORE_CASE)

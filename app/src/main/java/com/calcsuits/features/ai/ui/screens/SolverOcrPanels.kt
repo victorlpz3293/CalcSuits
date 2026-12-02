@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.calcsuits.R
+import com.calcsuits.features.ai.domain.SolverCompatibility
 import com.calcsuits.features.ai.ui.viewmodel.OcrUiState
 import com.calcsuits.features.graph.domain.AdaptedGraphExpression
 import com.calcsuits.features.graph.ui.screens.ContextualFunctionGraphCanvas
@@ -241,17 +243,20 @@ internal fun OcrStatusPanel(
         }
 
         is OcrUiState.PendingConfirmation -> {
-            val astValid = ocrState.astValidation.ok
+            val compatibility = ocrState.astValidation.compatibility
+            val isCompatible = compatibility == SolverCompatibility.COMPATIBLE
+            val isSyntaxError = compatibility == SolverCompatibility.SYNTAX_ERROR
+            val borderColor = when (compatibility) {
+                SolverCompatibility.COMPATIBLE -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                SolverCompatibility.SYMBOLIC_UNSUPPORTED -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
+                SolverCompatibility.SYNTAX_ERROR -> MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
+            }
             CalcCard(
                 modifier = modifier
                     .fillMaxWidth()
                     .testTag("ocr_confirmation_card"),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                borderColor = if (astValid) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                } else {
-                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.7f)
-                },
+                borderColor = borderColor,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -271,7 +276,7 @@ internal fun OcrStatusPanel(
                         onValueChange = onDraftEdited,
                         label = { Text(stringResource(R.string.ocr_confirm_field_label)) },
                         singleLine = true,
-                        isError = !astValid && ocrState.editableExpression.isNotBlank(),
+                        isError = isSyntaxError && ocrState.editableExpression.isNotBlank(),
                         textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = JetBrainsMonoFontFamily),
                         shape = MaterialTheme.shapes.medium,
                         modifier = Modifier
@@ -279,28 +284,95 @@ internal fun OcrStatusPanel(
                             .testTag("ocr_confirm_input"),
                     )
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (astValid) Icons.Default.CheckCircle else Icons.Default.WarningAmber,
-                            contentDescription = null,
-                            tint = if (astValid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = if (astValid) {
-                                stringResource(R.string.ocr_confirm_ast_valid)
-                            } else {
-                                stringResource(
-                                    R.string.ocr_confirm_ast_warning,
-                                    ocrState.astValidation.error ?: "",
+                    when (compatibility) {
+                        SolverCompatibility.COMPATIBLE -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.testTag("ocr_confirm_status_compatible"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp),
                                 )
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (astValid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
-                        )
+                                Text(
+                                    text = stringResource(R.string.ocr_confirm_ast_valid),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+
+                        SolverCompatibility.SYMBOLIC_UNSUPPORTED -> {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("ocr_confirm_status_symbolic"),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Info,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.ocr_confirm_symbolic_title),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        )
+                                    }
+                                    val vars = ocrState.astValidation.variables
+                                    Text(
+                                        text = if (vars.isNotEmpty()) {
+                                            stringResource(
+                                                R.string.ocr_confirm_symbolic_vars_body,
+                                                vars.joinToString(", "),
+                                            )
+                                        } else {
+                                            stringResource(R.string.ocr_confirm_symbolic_generic_body)
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                }
+                            }
+                        }
+
+                        SolverCompatibility.SYNTAX_ERROR -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.testTag("ocr_confirm_status_error"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.WarningAmber,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.ocr_confirm_syntax_error,
+                                        ocrState.astValidation.error ?: "",
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
                     }
 
                     Text(
@@ -335,7 +407,7 @@ internal fun OcrStatusPanel(
                         }
                         Button(
                             onClick = onConfirmExpression,
-                            enabled = ocrState.editableExpression.isNotBlank(),
+                            enabled = ocrState.editableExpression.isNotBlank() && isCompatible,
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("ocr_confirm_button"),

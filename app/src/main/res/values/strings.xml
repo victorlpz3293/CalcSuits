@@ -136,6 +136,10 @@
     <string name="solver_open_2d_graph">View 2D graph</string>
     <string name="solver_graph_sheet_title">Contextual 2D Graph</string>
     <string name="solver_graph_equation_note">Roots appear where the curve crosses y = 0</string>
+    <string name="solver_symbolic_unsupported_headline">Valid symbolic formula (not solvable yet)</string>
+    <string name="solver_symbolic_recognized_step">Recognized expression: %1$s</string>
+    <string name="solver_symbolic_variables_step">Detected variables: %1$s</string>
+    <string name="solver_symbolic_limitation_step">The current engine only evaluates numeric expressions, percentages, and functions or equations in a single variable (x).</string>
     <string name="cd_solver_close_graph">Close 2D graph</string>
     <string name="cd_solver_toggle_angle">Switch angle unit between degrees and radians</string>
 
@@ -143,7 +147,7 @@
     <string name="cd_ocr_scan_camera">Scan formula with camera</string>
     <string name="cd_ocr_pick_gallery">Select formula image from gallery</string>
     <string name="ocr_download_title">Download local OCR model</string>
-    <string name="ocr_download_body">Formula scanning runs 100% offline on your device using TexTeller3-ONNX (Apache-2.0). A one-time HTTPS download (~195 MB) verified with SHA-256 is required. No images or expressions are ever uploaded.</string>
+    <string name="ocr_download_body" formatted="false">Formula scanning runs 100% offline on your device using TexTeller3-ONNX (Apache-2.0). A one-time HTTPS download (~195 MB) verified with SHA-256 is required. No images or expressions are ever uploaded.</string>
     <string name="ocr_download_action">Download (~195 MB)</string>
     <string name="ocr_downloading_title">Downloading offline OCR model…</string>
     <string name="ocr_downloading_preparing">Connecting securely over HTTPS…</string>
@@ -154,8 +158,11 @@
     <string name="ocr_confirm_subtitle">Verify or edit the formula before solving. CalcSuits never evaluates OCR output without your confirmation.</string>
     <string name="ocr_confirm_field_label">Normalized CalcSuits expression</string>
     <string name="ocr_confirm_raw_latex">Detected LaTeX: %1$s</string>
-    <string name="ocr_confirm_ast_valid">Valid CalcSuits syntax (AST verified)</string>
-    <string name="ocr_confirm_ast_warning">Review syntax before solving: %1$s</string>
+    <string name="ocr_confirm_ast_valid">Valid expression compatible with the solver</string>
+    <string name="ocr_confirm_symbolic_title">Formula recognized accurately (symbolic)</string>
+    <string name="ocr_confirm_symbolic_vars_body">Detected variables: %1$s. The current engine only solves numeric expressions, percentages, and single-variable (x) functions or equations. Edit the formula or substitute values to evaluate.</string>
+    <string name="ocr_confirm_symbolic_generic_body">The formula syntax is valid, but the current engine only solves numeric expressions or single-variable (x) equations. You can edit it before solving.</string>
+    <string name="ocr_confirm_syntax_error">Syntax or recognition error: %1$s</string>
     <string name="ocr_confirm_telemetry_format">Offline · %1$d ms · %2$d tokens</string>
     <string name="ocr_confirm_action">Confirm &amp; solve</string>
     <string name="ocr_cancel_action">Cancel</string>

@@ -136,6 +136,10 @@
     <string name="solver_open_2d_graph">Ver gráfico 2D</string>
     <string name="solver_graph_sheet_title">Gráfico 2D contextual</string>
     <string name="solver_graph_equation_note">Las raíces aparecen donde la curva cruza y = 0</string>
+    <string name="solver_symbolic_unsupported_headline">Fórmula simbólica válida (no resoluble aún)</string>
+    <string name="solver_symbolic_recognized_step">Expresión reconocida: %1$s</string>
+    <string name="solver_symbolic_variables_step">Variables detectadas: %1$s</string>
+    <string name="solver_symbolic_limitation_step">El motor actual solo evalúa expresiones numéricas, porcentajes y funciones o ecuaciones en una sola variable (x).</string>
     <string name="cd_solver_close_graph">Cerrar gráfico 2D</string>
     <string name="cd_solver_toggle_angle">Cambiar unidad angular entre grados y radianes</string>
 
@@ -143,7 +147,7 @@
     <string name="cd_ocr_scan_camera">Escanear fórmula con cámara</string>
     <string name="cd_ocr_pick_gallery">Seleccionar imagen de fórmula desde galería</string>
     <string name="ocr_download_title">Descargar modelo OCR local</string>
-    <string name="ocr_download_body">El escaneo de fórmulas funciona 100% sin conexión en tu dispositivo mediante TexTeller3-ONNX (Apache-2.0). Requiere una descarga única por HTTPS (~195 MB) verificada con SHA-256. Ninguna imagen ni expresión se envía a servidores.</string>
+    <string name="ocr_download_body" formatted="false">El escaneo de fórmulas funciona 100% sin conexión en tu dispositivo mediante TexTeller3-ONNX (Apache-2.0). Requiere una descarga única por HTTPS (~195 MB) verificada con SHA-256. Ninguna imagen ni expresión se envía a servidores.</string>
     <string name="ocr_download_action">Descargar (~195 MB)</string>
     <string name="ocr_downloading_title">Descargando modelo OCR local…</string>
     <string name="ocr_downloading_preparing">Conectando de forma segura por HTTPS…</string>
@@ -154,8 +158,11 @@
     <string name="ocr_confirm_subtitle">Verifica o edita la fórmula antes de resolver. CalcSuits nunca evalúa un resultado OCR sin tu confirmación.</string>
     <string name="ocr_confirm_field_label">Expresión normalizada CalcSuits</string>
     <string name="ocr_confirm_raw_latex">LaTeX detectado: %1$s</string>
-    <string name="ocr_confirm_ast_valid">Sintaxis CalcSuits válida (AST verificado)</string>
-    <string name="ocr_confirm_ast_warning">Revisa la sintaxis antes de resolver: %1$s</string>
+    <string name="ocr_confirm_ast_valid">Expresión válida y compatible con el solucionador</string>
+    <string name="ocr_confirm_symbolic_title">Fórmula reconocida correctamente (simbólica)</string>
+    <string name="ocr_confirm_symbolic_vars_body">Variables detectadas: %1$s. El motor actual solo resuelve expresiones numéricas, porcentajes y funciones o ecuaciones de una variable (x). Edita la fórmula o sustituye valores para calcular.</string>
+    <string name="ocr_confirm_symbolic_generic_body">La fórmula es sintácticamente válida, pero el motor actual solo resuelve expresiones numéricas o ecuaciones en una variable (x). Puedes editarla antes de resolver.</string>
+    <string name="ocr_confirm_syntax_error">Error de sintaxis o reconocimiento: %1$s</string>
     <string name="ocr_confirm_telemetry_format">Offline · %1$d ms · %2$d tokens</string>
     <string name="ocr_confirm_action">Confirmar y resolver</string>
     <string name="ocr_cancel_action">Cancelar</string>

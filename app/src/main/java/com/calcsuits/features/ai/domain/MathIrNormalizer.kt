@@ -37,6 +37,20 @@ enum class MathExpressionKind {
     PARSE_ERROR,
 }
 
+enum class SolverCompatibility {
+    /** Syntactically valid and supported by CalcSuits's deterministic Solver / 2D Graph engine. */
+    COMPATIBLE,
+
+    /**
+     * Syntactically valid mathematical or symbolic formula recognized accurately,
+     * but outside the current numeric / single-variable-x solver capabilities.
+     */
+    SYMBOLIC_UNSUPPORTED,
+
+    /** Genuine syntax error, malformed LaTeX, or unrecognized OCR output. */
+    SYNTAX_ERROR,
+}
+
 data class MathIrNormalizationResult(
     val ok: Boolean,
     val cleaned: String,
@@ -46,7 +60,18 @@ data class MathIrNormalizationResult(
     val variables: List<String>,
     val warnings: List<String>,
     val error: String?,
-)
+) {
+    val compatibility: SolverCompatibility
+        get() = when {
+            !ok || kind == MathExpressionKind.PARSE_ERROR -> SolverCompatibility.SYNTAX_ERROR
+            kind == MathExpressionKind.UNSUPPORTED_VARIABLES ||
+                kind == MathExpressionKind.UNSUPPORTED_EQUATION -> SolverCompatibility.SYMBOLIC_UNSUPPORTED
+            else -> SolverCompatibility.COMPATIBLE
+        }
+
+    val isSolverCompatible: Boolean
+        get() = compatibility == SolverCompatibility.COMPATIBLE
+}
 
 object MathIrNormalizer {
     private val KNOWN_FUNCTIONS = setOf(
@@ -54,10 +79,17 @@ object MathIrNormalizer {
         "sinh", "cosh", "tanh", "log", "ln", "sqrt", "abs", "exp", "fact",
     )
 
+    // Visual-only LaTeX presentation wrappers whose single {...} argument keeps identical math semantics.
+    // Deliberately excludes semantically meaningful accents/operators such as \overline, \bar, \hat, \vec.
     private val STYLE_MACROS = listOf(
+        "operatorname", "boldsymbol", "underline",
         "mathrm", "mathbf", "mathit", "mathsf", "mathtt",
-        "text", "textbf", "textit", "operatorname", "mbox", "rm", "bf", "it",
+        "textrm", "textbf", "textit", "textsf", "texttt",
+        "boxed", "mbox", "text", "bm", "rm", "bf", "it",
     )
+
+    private val PURE_ALNUM_SUBSCRIPT = Regex("""^[a-zA-Z0-9]+$""")
+    private val BRACED_SUBSCRIPT_ALLOWED = Regex("""^[a-zA-Z0-9][a-zA-Z0-9,+\-]*$""")
 
     private val SUPERSCRIPT_MAP = mapOf(
         '⁰' to '0', '¹' to '1', '²' to '2', '³' to '3', '⁴' to '4',
@@ -166,6 +198,12 @@ object MathIrNormalizer {
 
         // Normalize empty-base LaTeX superscript artifacts like "X{}^{2}" -> "X^{2}"
         s = s.replace(Regex("""\{\}\s*\^"""), "^")
+
+        // Reorder LaTeX superscript-before-subscript on a single letter (e.g. "v^{2}_{t}" -> "v_{t}^{2}")
+        s = s.replace(
+            Regex("""([a-zA-Z])\s*\^\s*(\{[^{}]+\}|[a-zA-Z0-9])\s*_\s*(\{[^{}]+\}|[a-zA-Z0-9])"""),
+            "$1_$3^$2",
+        )
 
         // Collapse whitespace
         s = s.replace(Regex("""\s+"""), " ").trim()
@@ -288,12 +326,60 @@ object MathIrNormalizer {
                 while (j < input.length && input[j].isLetter()) j++
                 val word = input.substring(i, j)
                 val low = word.lowercase()
+                val hasSubscript = j < input.length && input[j] == '_'
+                if (hasSubscript) {
+                    when {
+                        low in KNOWN_FUNCTIONS -> {
+                            // e.g. \log_{2}(x) is not supported as a subscripted variable; preserve as unknown/invalid
+                            tokens.add(Token(TokenType.IDENT, word))
+                            i = j
+                        }
+                        word.length == 1 -> {
+                            val sub = parseSubscriptAt(input, j)
+                            if (sub != null) {
+                                tokens.add(Token(TokenType.VAR, formatSubscriptedVarName(low, sub.first)))
+                                i = sub.second
+                            } else {
+                                tokens.add(Token(TokenType.VAR, low))
+                                i = j
+                            }
+                        }
+                        word.length in 2..3 -> {
+                            // Implicit product ending in a subscripted variable (e.g. xy_{1} -> x * y_1)
+                            for (k in 0 until low.length - 1) {
+                                val c = low[k].toString()
+                                tokens.add(if (c == "e") Token(TokenType.CONST, c) else Token(TokenType.VAR, c))
+                            }
+                            val lastChar = low.last().toString()
+                            val sub = parseSubscriptAt(input, j)
+                            if (sub != null) {
+                                tokens.add(Token(TokenType.VAR, formatSubscriptedVarName(lastChar, sub.first)))
+                                i = sub.second
+                            } else {
+                                tokens.add(Token(TokenType.VAR, lastChar))
+                                i = j
+                            }
+                        }
+                        else -> {
+                            tokens.add(Token(TokenType.IDENT, word))
+                            i = j
+                        }
+                    }
+                    continue
+                }
                 when {
                     low == "pi" || low == "e" -> tokens.add(Token(TokenType.CONST, low))
                     low == "mod" -> tokens.add(Token(TokenType.OP, "%"))
                     low == "de" || low == "of" -> tokens.add(Token(TokenType.PCT_KW, low))
                     low in KNOWN_FUNCTIONS -> tokens.add(Token(TokenType.FUNC, low))
                     word.length == 1 -> tokens.add(Token(TokenType.VAR, low))
+                    word.length in 2..3 && !isFollowedByOpenParen(input, j) -> {
+                        // Implicit multiplication of short adjacent math variables (e.g. xy^{3} -> x * y^3, 2xy -> 2 * x * y)
+                        for (c in low) {
+                            val sym = c.toString()
+                            tokens.add(if (sym == "e") Token(TokenType.CONST, sym) else Token(TokenType.VAR, sym))
+                        }
+                    }
                     else -> tokens.add(Token(TokenType.IDENT, word))
                 }
                 i = j
@@ -321,6 +407,38 @@ object MathIrNormalizer {
             i++
         }
         return tokens
+    }
+
+    private fun isFollowedByOpenParen(input: String, idx: Int): Boolean {
+        var k = idx
+        while (k < input.length && input[k].isWhitespace()) k++
+        return k < input.length && input[k] == '('
+    }
+
+    private fun parseSubscriptAt(input: String, underscoreIdx: Int): Pair<String, Int>? {
+        if (underscoreIdx >= input.length || input[underscoreIdx] != '_') return null
+        var k = underscoreIdx + 1
+        var braceIdx = k
+        while (braceIdx < input.length && input[braceIdx].isWhitespace()) braceIdx++
+        return if (braceIdx < input.length && input[braceIdx] == '{') {
+            val grp = extractBalancedGroup(input, braceIdx, '{', '}') ?: return null
+            val compact = grp.first.trim().replace(Regex("""\s+"""), "")
+            if (compact.isEmpty() || !BRACED_SUBSCRIPT_ALLOWED.matches(compact)) return null
+            compact to (grp.second + 1)
+        } else {
+            if (k >= input.length || !input[k].isLetterOrDigit()) return null
+            val start = k
+            while (k < input.length && input[k].isLetterOrDigit()) k++
+            input.substring(start, k) to k
+        }
+    }
+
+    private fun formatSubscriptedVarName(base: String, subscript: String): String {
+        return if (PURE_ALNUM_SUBSCRIPT.matches(subscript)) {
+            "${base}_$subscript"
+        } else {
+            "${base}_{$subscript}"
+        }
     }
 
     private class Parser(private val tokens: List<Token>) {
@@ -680,7 +798,13 @@ object MathIrNormalizer {
             val normalized = serializeToCalcSuits(ast)
             val vars = collectVariables(ast).toList()
             val kind = when {
-                ast is MathIrNode.PercentageOf -> MathExpressionKind.PERCENTAGE_OF
+                ast is MathIrNode.PercentageOf -> {
+                    if (vars.isEmpty() && isSimpleNumericNode(ast.percent) && isSimpleNumericNode(ast.base)) {
+                        MathExpressionKind.PERCENTAGE_OF
+                    } else {
+                        MathExpressionKind.UNSUPPORTED_VARIABLES
+                    }
+                }
                 ast is MathIrNode.Equation -> {
                     if (vars.size == 1 && vars[0] == "x") MathExpressionKind.EQUATION_IN_X
                     else MathExpressionKind.UNSUPPORTED_EQUATION
@@ -711,5 +835,11 @@ object MathIrNormalizer {
                 error = e.message ?: "Parse error",
             )
         }
+    }
+
+    private fun isSimpleNumericNode(node: MathIrNode): Boolean = when (node) {
+        is MathIrNode.NumberLiteral -> true
+        is MathIrNode.UnaryOp -> node.op == "-" && node.operand is MathIrNode.NumberLiteral
+        else -> false
     }
 }

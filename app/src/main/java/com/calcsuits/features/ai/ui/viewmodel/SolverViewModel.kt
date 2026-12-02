@@ -324,13 +324,25 @@ class SolverViewModel private constructor(
     }
 
     /**
-     * Explicit user confirmation: sends the user-approved expression to `LocalMathSolverUseCase`
-     * (which reuses `MathExpressionEvaluator`) and closes the OCR confirmation state.
+     * Explicit user confirmation: re-validates engine compatibility and sends only compatible,
+     * user-approved expressions to `LocalMathSolverUseCase` (which reuses `MathExpressionEvaluator`).
+     * Symbolic formulas outside current engine capabilities and syntax errors are kept in
+     * `PendingConfirmation` so the user can review or edit them without losing the recognized formula.
      */
     fun confirmOcrExpression() {
         val pending = _state.value.ocrState as? OcrUiState.PendingConfirmation ?: return
         val approved = pending.editableExpression.trim()
         if (approved.isBlank()) return
+        val revalidated = MathIrNormalizer.normalize(approved)
+        if (!revalidated.isSolverCompatible) {
+            _state.update { current ->
+                val activePending = current.ocrState as? OcrUiState.PendingConfirmation ?: return@update current
+                current.copy(
+                    ocrState = activePending.copy(astValidation = revalidated),
+                )
+            }
+            return
+        }
         val record = solverUseCase.solve(
             rawInput = approved,
             useRadians = _state.value.useRadians,
