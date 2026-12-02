@@ -216,4 +216,150 @@ class MathIrNormalizerTest {
             assertFalse(res.isSolverCompatible)
         }
     }
+
+    @Test
+    fun visualPresentationMacrosStripOnlyVisualWrapping() {
+        val underlineX2 = MathIrNormalizer.normalize("""\underline{x^2}""")
+        assertTrue(underlineX2.ok)
+        assertEquals("x^2", underlineX2.normalized)
+        assertEquals(MathExpressionKind.GRAPHABLE_FUNCTION_OF_X, underlineX2.kind)
+        assertEquals(SolverCompatibility.COMPATIBLE, underlineX2.compatibility)
+        assertEquals(9.0, degEvaluator.evaluate(underlineX2.normalized, 3.0).toDouble(), 1e-9)
+
+        val boxedXY = MathIrNormalizer.normalize("""\boxed{x+y}""")
+        assertTrue(boxedXY.ok)
+        assertEquals("x + y", boxedXY.normalized)
+        assertEquals(listOf("x", "y"), boxedXY.variables)
+        assertEquals(MathExpressionKind.UNSUPPORTED_VARIABLES, boxedXY.kind)
+        assertEquals(SolverCompatibility.SYMBOLIC_UNSUPPORTED, boxedXY.compatibility)
+        assertFalse(boxedXY.isSolverCompatible)
+    }
+
+    @Test
+    fun operatorNamePreservesOperatorSemanticsWithoutInventingEquivalences() {
+        // Unsupported localized operator \operatorname{sen}(x): keep operator meaning, never split or rewrite to sin(x)
+        val sen = MathIrNormalizer.normalize("""\operatorname{sen}(x)""")
+        assertTrue("Expected structured semantic AST, got error=${sen.error}", sen.ok)
+        assertEquals("""\operatorname{sen}(x)""", sen.normalized)
+        assertEquals(MathExpressionKind.UNSUPPORTED_SEMANTIC, sen.kind)
+        assertEquals(SolverCompatibility.SYMBOLIC_UNSUPPORTED, sen.compatibility)
+        assertFalse(sen.isSolverCompatible)
+        assertFalse("Must not silently rewrite sen to sin", sen.normalized.contains("sin"))
+        assertFalse("Must not split sen into product s * e * n", sen.normalized.contains("s * e * n"))
+        assertEquals(listOf("x"), sen.variables)
+        assertTrue(sen.warnings.contains("unsupported_operator:sen"))
+        assertEquals(sen.normalized, MathIrNormalizer.normalize(sen.normalized).normalized)
+
+        // Operator without parens: \operatorname{sen} x -> still operator, never s * e * n * x
+        val senNoParen = MathIrNormalizer.normalize("""\operatorname{sen} x""")
+        assertTrue(senNoParen.ok)
+        assertEquals("""\operatorname{sen}(x)""", senNoParen.normalized)
+        assertEquals(MathExpressionKind.UNSUPPORTED_SEMANTIC, senNoParen.kind)
+        assertFalse(senNoParen.isSolverCompatible)
+
+        // Exact supported operator: \operatorname{sin}(x) -> sin(x), COMPATIBLE
+        val sinOp = MathIrNormalizer.normalize("""\operatorname{sin}(x)""")
+        assertTrue(sinOp.ok)
+        assertEquals("sin(x)", sinOp.normalized)
+        assertEquals(MathExpressionKind.GRAPHABLE_FUNCTION_OF_X, sinOp.kind)
+        assertEquals(SolverCompatibility.COMPATIBLE, sinOp.compatibility)
+        assertEquals(0.5, degEvaluator.evaluate(sinOp.normalized, 30.0).toDouble(), 1e-9)
+    }
+
+    @Test
+    fun semanticTextUnitAndVectorMacrosAreNotConvertedToVariables() {
+        val textM = MathIrNormalizer.normalize("""\text{m}""")
+        assertTrue(textM.ok)
+        assertEquals("""\text{m}""", textM.normalized)
+        assertTrue("Must not convert \\text{m} into math variable m", textM.variables.isEmpty())
+        assertEquals(MathExpressionKind.UNSUPPORTED_SEMANTIC, textM.kind)
+        assertEquals(SolverCompatibility.SYMBOLIC_UNSUPPORTED, textM.compatibility)
+        assertFalse(textM.isSolverCompatible)
+        assertEquals(textM.normalized, MathIrNormalizer.normalize(textM.normalized).normalized)
+
+        val mboxKg = MathIrNormalizer.normalize("""\mbox{kg}""")
+        assertTrue(mboxKg.ok)
+        assertEquals("""\mbox{kg}""", mboxKg.normalized)
+        assertTrue("Must not convert \\mbox{kg} into variables k, g", mboxKg.variables.isEmpty())
+        assertEquals(MathExpressionKind.UNSUPPORTED_SEMANTIC, mboxKg.kind)
+        assertEquals(SolverCompatibility.SYMBOLIC_UNSUPPORTED, mboxKg.compatibility)
+        assertFalse(mboxKg.isSolverCompatible)
+        assertEquals(mboxKg.normalized, MathIrNormalizer.normalize(mboxKg.normalized).normalized)
+
+        val quantityUnit = MathIrNormalizer.normalize("""5 \text{ m} + 10 \mbox{ kg}""")
+        assertTrue("Error: ${quantityUnit.error}", quantityUnit.ok)
+        assertEquals("""5 \text{m} + 10 \mbox{kg}""", quantityUnit.normalized)
+        assertTrue(quantityUnit.variables.isEmpty())
+        assertEquals(MathExpressionKind.UNSUPPORTED_SEMANTIC, quantityUnit.kind)
+        assertFalse(quantityUnit.isSolverCompatible)
+
+        val boldVec = MathIrNormalizer.normalize("""\boldsymbol{v} + \bm{a}""")
+        assertTrue("Error: ${boldVec.error}", boldVec.ok)
+        assertEquals("""\boldsymbol{v} + \bm{a}""", boldVec.normalized)
+        assertTrue(boldVec.variables.isEmpty())
+        assertEquals(MathExpressionKind.UNSUPPORTED_SEMANTIC, boldVec.kind)
+        assertFalse(boldVec.isSolverCompatible)
+    }
+
+    @Test
+    fun coordinateImplicitProductsWorkWhileAmbiguousIdentifiersAreNeverSplit() {
+        val xy = MathIrNormalizer.normalize("xy")
+        assertTrue(xy.ok)
+        assertEquals("x * y", xy.normalized)
+        assertEquals(listOf("x", "y"), xy.variables)
+        assertEquals(SolverCompatibility.SYMBOLIC_UNSUPPORTED, xy.compatibility)
+
+        val x2y = MathIrNormalizer.normalize("x^2y")
+        assertTrue(x2y.ok)
+        assertEquals("x^2 * y", x2y.normalized)
+        assertEquals(listOf("x", "y"), x2y.variables)
+        assertEquals(SolverCompatibility.SYMBOLIC_UNSUPPORTED, x2y.compatibility)
+
+        val xy3 = MathIrNormalizer.normalize("xy^3")
+        assertTrue(xy3.ok)
+        assertEquals("x * y^3", xy3.normalized)
+        assertEquals(listOf("x", "y"), xy3.variables)
+        assertEquals(SolverCompatibility.SYMBOLIC_UNSUPPORTED, xy3.compatibility)
+
+        // Ambiguous / non-coordinate multi-letter identifiers MUST NOT be split
+        val abc = MathIrNormalizer.normalize("abc")
+        assertFalse("abc must not be silently split into a * b * c", abc.ok)
+        assertEquals("abc", abc.normalized)
+        assertEquals(MathExpressionKind.PARSE_ERROR, abc.kind)
+        assertEquals(SolverCompatibility.SYNTAX_ERROR, abc.compatibility)
+        assertFalse(abc.isSolverCompatible)
+
+        val min = MathIrNormalizer.normalize("min")
+        assertFalse("min must not be silently split into m * i * n", min.ok)
+        assertEquals("min", min.normalized)
+        assertEquals(MathExpressionKind.PARSE_ERROR, min.kind)
+        assertEquals(SolverCompatibility.SYNTAX_ERROR, min.compatibility)
+        assertFalse(min.isSolverCompatible)
+
+        val abcSub = MathIrNormalizer.normalize("abc_{1}")
+        assertFalse("abc_{1} must not be silently split", abcSub.ok)
+        assertEquals(SolverCompatibility.SYNTAX_ERROR, abcSub.compatibility)
+    }
+
+    @Test
+    fun semanticAccentsOverlineBarHatVecAreNeverStripped() {
+        val accentCases = listOf(
+            """\overline{x}""" to """\overline""",
+            """\bar{x}""" to """\bar""",
+            """\hat{u}""" to """\hat""",
+            """\vec{v}""" to """\vec""",
+        )
+        for ((expr, expectedMacro) in accentCases) {
+            val res = MathIrNormalizer.normalize(expr)
+            assertFalse("Accent $expectedMacro must not be silently stripped in '$expr'", res.ok)
+            assertEquals(MathExpressionKind.PARSE_ERROR, res.kind)
+            assertEquals(SolverCompatibility.SYNTAX_ERROR, res.compatibility)
+            assertFalse(res.isSolverCompatible)
+            assertEquals(expr, res.cleaned)
+            assertTrue(
+                "Expected UNKNOWN_MACRO($expectedMacro) in error='${res.error}'",
+                res.error?.contains("UNKNOWN_MACRO($expectedMacro)") == true,
+            )
+        }
+    }
 }

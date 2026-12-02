@@ -360,4 +360,104 @@ class SolverViewModelTest {
         val badRec = vm.state.value.records.last()
         assertTrue(badRec.isError)
     }
+
+    @Test
+    fun incompatibleSemanticAndAmbiguousOcrOutputsNeverReachNumericEvaluator() {
+        val blockedInputs = listOf(
+            """\boxed{x+y}""",
+            """\operatorname{sen}(x)""",
+            """\text{m}""",
+            """\mbox{kg}""",
+            """\boldsymbol{v}""",
+            """xy""",
+            """x^2y""",
+            """xy^3""",
+            """abc""",
+            """min""",
+            """\overline{x}""",
+            """\bar{x}""",
+            """\hat{u}""",
+            """\vec{v}""",
+        )
+
+        for (rawLatex in blockedInputs) {
+            val radFlow = MutableStateFlow(false)
+            val fakeRepo = FakeOcrRepository(
+                modelReady = true,
+                nextOutput = OcrRecognitionOutput(
+                    rawLatex = rawLatex,
+                    totalMs = 1500,
+                    preprocessMs = 50,
+                    encoderMs = 450,
+                    decoderMs = 1000,
+                    nativeHeapMb = 165.0,
+                    jvmHeapMb = 55.0,
+                    polarityInverted = false,
+                    usesKvCache = true,
+                    sampleSize = 1,
+                    generatedTokens = 8,
+                ),
+            )
+            val vm = SolverViewModel.createForTest(
+                solverUseCase = LocalMathSolverUseCase(),
+                ocrRepository = fakeRepo,
+                useRadiansFlow = radFlow,
+            )
+            vm.updateLocale(Locale.US)
+
+            val tempFile = File.createTempFile("ocr_block_", ".jpg").apply { writeBytes(byteArrayOf(1)) }
+            vm.registerPendingCameraCapture(tempFile)
+            vm.onCameraCaptureResult(success = true)
+
+            val pending = vm.state.value.ocrState as? OcrUiState.PendingConfirmation
+            assertNotNull("Expected PendingConfirmation for '$rawLatex'", pending)
+            assertFalse(
+                "Expression '$rawLatex' must NOT be solver-compatible",
+                pending!!.astValidation.isSolverCompatible,
+            )
+
+            vm.confirmOcrExpression()
+            assertTrue(
+                "Expression '$rawLatex' must never reach numeric evaluator or create a record",
+                vm.state.value.records.isEmpty(),
+            )
+            assertTrue(
+                "PendingConfirmation must remain editable for '$rawLatex'",
+                vm.state.value.ocrState is OcrUiState.PendingConfirmation,
+            )
+        }
+
+        // User can edit \operatorname{sen}(x) to sin(30) and evaluate cleanly
+        val radFlow = MutableStateFlow(false)
+        val fakeRepo = FakeOcrRepository(
+            modelReady = true,
+            nextOutput = OcrRecognitionOutput(
+                rawLatex = """\operatorname{sen}(x)""",
+                totalMs = 1500,
+                preprocessMs = 50,
+                encoderMs = 450,
+                decoderMs = 1000,
+                nativeHeapMb = 165.0,
+                jvmHeapMb = 55.0,
+                polarityInverted = false,
+                usesKvCache = true,
+                sampleSize = 1,
+                generatedTokens = 8,
+            ),
+        )
+        val vm = SolverViewModel.createForTest(
+            solverUseCase = LocalMathSolverUseCase(),
+            ocrRepository = fakeRepo,
+            useRadiansFlow = radFlow,
+        )
+        vm.updateLocale(Locale.US)
+        val tempFile = File.createTempFile("ocr_sen_edit_", ".jpg").apply { writeBytes(byteArrayOf(1)) }
+        vm.registerPendingCameraCapture(tempFile)
+        vm.onCameraCaptureResult(success = true)
+        vm.onOcrDraftEdited("sin(30)")
+        vm.confirmOcrExpression()
+        assertEquals(OcrUiState.Idle, vm.state.value.ocrState)
+        assertEquals(1, vm.state.value.records.size)
+        assertEquals(com.calcsuits.domain.model.UiText.DynamicString("= 0.5"), vm.state.value.records.single().headline)
+    }
 }

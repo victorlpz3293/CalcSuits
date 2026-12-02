@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.calcsuits.R
+import com.calcsuits.features.ai.domain.MathExpressionKind
 import com.calcsuits.features.ai.domain.SolverCompatibility
 import com.calcsuits.features.ai.ui.viewmodel.OcrUiState
 import com.calcsuits.features.graph.domain.AdaptedGraphExpression
@@ -335,15 +336,19 @@ internal fun OcrStatusPanel(
                                         )
                                     }
                                     val vars = ocrState.astValidation.variables
-                                    Text(
-                                        text = if (vars.isNotEmpty()) {
+                                    val bodyText = when {
+                                        ocrState.astValidation.kind == MathExpressionKind.UNSUPPORTED_SEMANTIC ->
+                                            stringResource(R.string.ocr_confirm_semantic_unsupported_body)
+                                        vars.isNotEmpty() ->
                                             stringResource(
                                                 R.string.ocr_confirm_symbolic_vars_body,
                                                 vars.joinToString(", "),
                                             )
-                                        } else {
+                                        else ->
                                             stringResource(R.string.ocr_confirm_symbolic_generic_body)
-                                        },
+                                    }
+                                    Text(
+                                        text = bodyText,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     )

@@ -44,20 +44,24 @@ class LocalMathSolverUseCase @Inject constructor() {
         val ir = MathIrNormalizer.normalize(trimmed)
         val clean = if (ir.ok) ir.normalized else trimmed.replace("²", "^2").replace(",", ".")
 
-        // Never route syntactically valid symbolic/multivariable formulas into MathExpressionEvaluator
+        // Never route syntactically valid symbolic/multivariable/semantic formulas into MathExpressionEvaluator
         // or pretend to numerically solve them.
         if (ir.compatibility == SolverCompatibility.SYMBOLIC_UNSUPPORTED) {
             val steps = buildList {
                 add(UiText.StringResource(R.string.solver_symbolic_recognized_step, ir.normalized))
-                if (ir.variables.isNotEmpty()) {
-                    add(
-                        UiText.StringResource(
-                            R.string.solver_symbolic_variables_step,
-                            ir.variables.joinToString(", "),
+                if (ir.kind == MathExpressionKind.UNSUPPORTED_SEMANTIC) {
+                    add(UiText.StringResource(R.string.solver_semantic_limitation_step))
+                } else {
+                    if (ir.variables.isNotEmpty()) {
+                        add(
+                            UiText.StringResource(
+                                R.string.solver_symbolic_variables_step,
+                                ir.variables.joinToString(", "),
+                            )
                         )
-                    )
+                    }
+                    add(UiText.StringResource(R.string.solver_symbolic_limitation_step))
                 }
-                add(UiText.StringResource(R.string.solver_symbolic_limitation_step))
             }
             return SolverRecord(
                 id = recordId,

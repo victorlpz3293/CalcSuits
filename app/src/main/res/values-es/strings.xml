@@ -140,6 +140,7 @@
     <string name="solver_symbolic_recognized_step">Expresión reconocida: %1$s</string>
     <string name="solver_symbolic_variables_step">Variables detectadas: %1$s</string>
     <string name="solver_symbolic_limitation_step">El motor actual solo evalúa expresiones numéricas, porcentajes y funciones o ecuaciones en una sola variable (x).</string>
+    <string name="solver_semantic_limitation_step">Contiene notación LaTeX semántica (operador no soportado, texto/unidad o estilo vectorial) que el motor numérico actual no evalúa directamente.</string>
     <string name="cd_solver_close_graph">Cerrar gráfico 2D</string>
     <string name="cd_solver_toggle_angle">Cambiar unidad angular entre grados y radianes</string>
 
@@ -162,6 +163,7 @@
     <string name="ocr_confirm_symbolic_title">Fórmula reconocida correctamente (simbólica)</string>
     <string name="ocr_confirm_symbolic_vars_body">Variables detectadas: %1$s. El motor actual solo resuelve expresiones numéricas, porcentajes y funciones o ecuaciones de una variable (x). Edita la fórmula o sustituye valores para calcular.</string>
     <string name="ocr_confirm_symbolic_generic_body">La fórmula es sintácticamente válida, pero el motor actual solo resuelve expresiones numéricas o ecuaciones en una variable (x). Puedes editarla antes de resolver.</string>
+    <string name="ocr_confirm_semantic_unsupported_body">Contiene notación LaTeX semántica (operador no soportado, texto/unidad o estilo vectorial) fuera del motor actual. Edita la fórmula a una expresión compatible antes de resolver.</string>
     <string name="ocr_confirm_syntax_error">Error de sintaxis o reconocimiento: %1$s</string>
     <string name="ocr_confirm_telemetry_format">Offline · %1$d ms · %2$d tokens</string>
     <string name="ocr_confirm_action">Confirmar y resolver</string>

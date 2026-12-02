@@ -97,6 +97,7 @@ object GraphExpressionAdapter {
             MathExpressionKind.PERCENTAGE_OF,
             MathExpressionKind.UNSUPPORTED_EQUATION,
             MathExpressionKind.UNSUPPORTED_VARIABLES,
+            MathExpressionKind.UNSUPPORTED_SEMANTIC,
             MathExpressionKind.PARSE_ERROR -> null
         }
     }

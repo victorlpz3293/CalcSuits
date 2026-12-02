@@ -25,6 +25,12 @@ sealed interface MathIrNode {
     data class FunctionCall(val name: String, val argument: MathIrNode) : MathIrNode
     data class PercentageOf(val percent: MathIrNode, val base: MathIrNode, val keyword: String = "de") : MathIrNode
     data class Equation(val lhs: MathIrNode, val rhs: MathIrNode) : MathIrNode
+    /** Recognized LaTeX operator (\operatorname{...}) not supported by MathExpressionEvaluator. */
+    data class UnsupportedOperator(val name: String, val argument: MathIrNode? = null) : MathIrNode
+    /** Recognized semantic LaTeX macro (\text{...}, \mbox{...}, \boldsymbol{...}, etc.) preserved without stripping. */
+    data class UnsupportedMacro(val rawLatex: String) : MathIrNode
+    /** Mathematical expression followed by a semantic text/unit annotation (e.g. 5 \text{m}). */
+    data class TextAnnotation(val expression: MathIrNode, val annotationLatex: String) : MathIrNode
 }
 
 enum class MathExpressionKind {
@@ -34,6 +40,7 @@ enum class MathExpressionKind {
     GRAPHABLE_FUNCTION_OF_X,
     UNSUPPORTED_EQUATION,
     UNSUPPORTED_VARIABLES,
+    UNSUPPORTED_SEMANTIC,
     PARSE_ERROR,
 }
 
@@ -65,7 +72,8 @@ data class MathIrNormalizationResult(
         get() = when {
             !ok || kind == MathExpressionKind.PARSE_ERROR -> SolverCompatibility.SYNTAX_ERROR
             kind == MathExpressionKind.UNSUPPORTED_VARIABLES ||
-                kind == MathExpressionKind.UNSUPPORTED_EQUATION -> SolverCompatibility.SYMBOLIC_UNSUPPORTED
+                kind == MathExpressionKind.UNSUPPORTED_EQUATION ||
+                kind == MathExpressionKind.UNSUPPORTED_SEMANTIC -> SolverCompatibility.SYMBOLIC_UNSUPPORTED
             else -> SolverCompatibility.COMPATIBLE
         }
 
@@ -73,21 +81,65 @@ data class MathIrNormalizationResult(
         get() = compatibility == SolverCompatibility.COMPATIBLE
 }
 
+/**
+ * Deterministic normalization rules for LaTeX / OCR expressions:
+ *
+ * 1. **Visual vs. Semantic Macros:**
+ *    - Only purely visual framing wrappers (`\underline`, `\boxed`) are unwrapped globally because
+ *      removing them preserves mathematical semantics unequivocally.
+ *    - `\operatorname{name}` is parsed by operator semantics: exact matches in `KNOWN_FUNCTIONS`
+ *      become `FunctionCall`; unsupported operator names (e.g. `\operatorname{sen}(x)`) are
+ *      preserved intact as `UnsupportedOperator` (`UNSUPPORTED_SEMANTIC`, never split or rewritten).
+ *    - Text, unit, and vector/font-semantic macros (`\text`, `\mbox`, `\mathrm`, `\boldsymbol`,
+ *      `\bm`, `\mathbf`, etc.) are NEVER silently stripped into variables. Exceptions are strictly
+ *      scoped to: (a) `% \text{de}` / `% \text{of}` percentage connectors immediately after `%`, and
+ *      (b) font wrappers inside variable subscripts (`a_{\mathrm{max}}` -> `a_max`).
+ *    - Semantic accents (`\overline`, `\bar`, `\hat`, `\vec`) retain their dedicated rejection via
+ *      `UNKNOWN_MACRO` so their mathematical meaning is never altered.
+ *
+ * 2. **Identifier Disambiguation & Implicit Multiplication:**
+ *    - Reserved functions (`sin`, `cos`, ...), constants (`pi`, `e`), keywords (`mod`, `de`, `of`),
+ *      and subscripted variables (`v_t`, `v_p`, `a_max`, `x_1`) are always kept intact.
+ *    - A contiguous multi-letter alphabetic token (not followed by `(`) is split into implicit
+ *      multiplication ONLY when it consists of 2–3 distinct Cartesian coordinate letters from
+ *      `{x, y, z}` (e.g. `xy` -> `x * y`, `xy^3` -> `x * y^3`, `xyz` -> `x * y * z`).
+ *    - Adjacent single-letter variables separated by numbers, powers, or groups (e.g. `x^2y`,
+ *      `3x^3y`) are already separate tokens and combine naturally via parser implicit multiplication.
+ *    - Any other multi-letter identifier (e.g. `abc`, `min`, `sec`, `foo`) is NEVER split; it stays
+ *      intact as `IDENT(...)` and is classified safely as non-evaluable for user review/editing.
+ */
 object MathIrNormalizer {
     private val KNOWN_FUNCTIONS = setOf(
         "sin", "cos", "tan", "asin", "acos", "atan",
         "sinh", "cosh", "tanh", "log", "ln", "sqrt", "abs", "exp", "fact",
     )
 
-    // Visual-only LaTeX presentation wrappers whose single {...} argument keeps identical math semantics.
-    // Deliberately excludes semantically meaningful accents/operators such as \overline, \bar, \hat, \vec.
-    private val STYLE_MACROS = listOf(
-        "operatorname", "boldsymbol", "underline",
-        "mathrm", "mathbf", "mathit", "mathsf", "mathtt",
-        "textrm", "textbf", "textit", "textsf", "texttt",
-        "boxed", "mbox", "text", "bm", "rm", "bf", "it",
+    // Purely visual framing wrappers whose removal unambiguously preserves mathematical meaning.
+    private val VISUAL_PRESENTATION_MACROS = listOf(
+        "underline",
+        "boxed",
     )
 
+    // Font/text wrappers allowed ONLY inside variable subscripts (e.g. a_{\mathrm{max}} -> a_max).
+    private val SUBSCRIPT_FONT_MACROS = listOf(
+        "mathrm", "text", "textrm", "mathit", "mathsf", "mathtt", "mbox", "rm", "it",
+    )
+
+    // Semantic text/unit/font macros preserved intact (never converted into bare math variables).
+    private val SEMANTIC_TEXT_MACROS = setOf(
+        "text", "mbox", "textrm", "textbf", "textit", "textsf", "texttt",
+        "mathrm", "mathit", "mathsf", "mathtt", "rm", "it",
+    )
+
+    // Semantic bold/vector/matrix notation preserved intact (never silently downgraded to scalars).
+    private val SEMANTIC_VECTOR_MACROS = setOf(
+        "boldsymbol", "bm", "mathbf", "bf",
+    )
+
+    // Distinct letters allowed for contiguous implicit variable products (e.g. xy, xy^3, xyz).
+    private val COORDINATE_IMPLICIT_VARS = setOf('x', 'y', 'z')
+
+    private val OPERATOR_NAME_ALLOWED = Regex("""^[a-zA-Z][a-zA-Z0-9\s]*$""")
     private val PURE_ALNUM_SUBSCRIPT = Regex("""^[a-zA-Z0-9]+$""")
     private val BRACED_SUBSCRIPT_ALLOWED = Regex("""^[a-zA-Z0-9][a-zA-Z0-9,+\-]*$""")
 
@@ -98,6 +150,7 @@ object MathIrNormalizer {
 
     private enum class TokenType {
         NUMBER, VAR, CONST, FUNC, PCT_KW, IDENT, FRAC, SQRT, UNICODE_SQRT,
+        UNSUPPORTED_OPERATOR, SEMANTIC_TEXT_MACRO, SEMANTIC_VECTOR_MACRO,
         UNKNOWN_MACRO, OP, EQ, BANG, LPAREN, RPAREN, LBRACE, RBRACE, LBRACK, RBRACK, INVALID,
     }
 
@@ -151,8 +204,8 @@ object MathIrNormalizer {
         // Strip trailing sentence punctuation often emitted from textbook lines (e.g. "= t," or "= 0.")
         s = s.replace(Regex("""[,;.]\s*$"""), "").trim()
 
-        // Iteratively unwrap LaTeX presentation macros
-        s = unwrapLatexStyleMacros(s)
+        // Iteratively unwrap ONLY purely visual presentation wrappers (\underline, \boxed)
+        s = unwrapVisualPresentationMacros(s)
 
         // Strip LaTeX sizing & spacing macros + non-breaking space ~
         s = s.replace(Regex("""\\(?:left|right|big|Big|bigg|Bigg|displaystyle|textstyle)(?![a-zA-Z])"""), "")
@@ -165,6 +218,11 @@ object MathIrNormalizer {
         s = s.replace(Regex("""\\times(?![a-zA-Z])|\\cdot(?![a-zA-Z])|\\ast(?![a-zA-Z])"""), " * ")
         s = s.replace(Regex("""\\div(?![a-zA-Z])"""), " / ")
         s = s.replace("\\%", "%")
+        // Allow \text{de} / \text{of} ONLY when acting as an explicit percentage connector right after '%'
+        s = s.replace(
+            Regex("""%\s*\\(?:text|mbox|textrm)\s*\{\s*(de|of)\s*\}""", RegexOption.IGNORE_CASE),
+            "% $1 ",
+        )
         s = s.replace(Regex("""\\pi(?![a-zA-Z])"""), " pi ")
 
         // Normalize LaTeX function macros (\sin -> sin, etc.)
@@ -239,19 +297,26 @@ object MathIrNormalizer {
         return sb.toString()
     }
 
-    private fun unwrapLatexStyleMacros(input: String): String {
+    private fun unwrapVisualPresentationMacros(input: String): String =
+        unwrapMacros(input, VISUAL_PRESENTATION_MACROS, padWithSpaces = true)
+
+    private fun unwrapSubscriptStyleMacros(input: String): String =
+        unwrapMacros(input, SUBSCRIPT_FONT_MACROS, padWithSpaces = false)
+
+    private fun unwrapMacros(input: String, macros: List<String>, padWithSpaces: Boolean): String {
         var s = input
         var changed = true
         var guard = 0
         while (changed && guard++ < 30) {
             changed = false
-            for (macro in STYLE_MACROS) {
+            for (macro in macros) {
                 val match = Regex("""\\$macro\s*\{""").find(s)
                 if (match != null) {
                     val braceStart = match.range.last
                     val grp = extractBalancedGroup(s, braceStart, '{', '}')
-                    if (grp != null) {
-                        s = s.substring(0, match.range.first) + " " + grp.first + " " + s.substring(grp.second + 1)
+                    if (grp != null && grp.first.trim().isNotEmpty()) {
+                        val replacement = if (padWithSpaces) " ${grp.first} " else grp.first
+                        s = s.substring(0, match.range.first) + replacement + s.substring(grp.second + 1)
                         changed = true
                         break
                     }
@@ -290,14 +355,61 @@ object MathIrNormalizer {
                 while (j < input.length && input[j].isLetter()) j++
                 val cmd = input.substring(i + 1, j)
                 when {
-                    cmd == "frac" || cmd == "dfrac" || cmd == "tfrac" ->
+                    cmd == "frac" || cmd == "dfrac" || cmd == "tfrac" -> {
                         tokens.add(Token(TokenType.FRAC, "\\frac"))
-                    cmd == "sqrt" ->
+                        i = j
+                    }
+                    cmd == "sqrt" -> {
                         tokens.add(Token(TokenType.SQRT, "\\sqrt"))
-                    cmd.isNotEmpty() ->
+                        i = j
+                    }
+                    cmd == "operatorname" -> {
+                        val grp = extractMacroGroupAfter(input, j)
+                        val rawName = grp?.first?.trim()?.replace(Regex("""\s+"""), " ")
+                        if (grp != null && rawName != null && rawName.isNotEmpty() && OPERATOR_NAME_ALLOWED.matches(rawName)) {
+                            val lowName = rawName.lowercase()
+                            when {
+                                lowName in KNOWN_FUNCTIONS -> tokens.add(Token(TokenType.FUNC, lowName))
+                                lowName == "mod" -> tokens.add(Token(TokenType.OP, "%"))
+                                else -> tokens.add(Token(TokenType.UNSUPPORTED_OPERATOR, rawName))
+                            }
+                            i = grp.second + 1
+                        } else {
+                            tokens.add(Token(TokenType.UNKNOWN_MACRO, "\\operatorname"))
+                            i = j
+                        }
+                    }
+                    cmd in SEMANTIC_TEXT_MACROS -> {
+                        val grp = extractMacroGroupAfter(input, j)
+                        val content = grp?.first?.trim()?.replace(Regex("""\s+"""), " ")
+                        if (grp != null && !content.isNullOrEmpty()) {
+                            tokens.add(Token(TokenType.SEMANTIC_TEXT_MACRO, "\\$cmd{$content}"))
+                            i = grp.second + 1
+                        } else {
+                            tokens.add(Token(TokenType.UNKNOWN_MACRO, "\\$cmd"))
+                            i = j
+                        }
+                    }
+                    cmd in SEMANTIC_VECTOR_MACROS -> {
+                        val grp = extractMacroGroupAfter(input, j)
+                        val content = grp?.first?.trim()?.replace(Regex("""\s+"""), " ")
+                        if (grp != null && !content.isNullOrEmpty()) {
+                            tokens.add(Token(TokenType.SEMANTIC_VECTOR_MACRO, "\\$cmd{$content}"))
+                            i = grp.second + 1
+                        } else {
+                            tokens.add(Token(TokenType.UNKNOWN_MACRO, "\\$cmd"))
+                            i = j
+                        }
+                    }
+                    cmd.isNotEmpty() -> {
                         tokens.add(Token(TokenType.UNKNOWN_MACRO, "\\$cmd"))
+                        i = j
+                    }
+                    else -> {
+                        tokens.add(Token(TokenType.INVALID, "\\"))
+                        i = j
+                    }
                 }
-                i = j
                 continue
             }
             if (ch == '√') {
@@ -344,11 +456,10 @@ object MathIrNormalizer {
                                 i = j
                             }
                         }
-                        word.length in 2..3 -> {
-                            // Implicit product ending in a subscripted variable (e.g. xy_{1} -> x * y_1)
+                        isUnambiguousCoordinateProduct(low) -> {
+                            // Implicit coordinate product ending in a subscripted variable (e.g. xy_{1} -> x * y_1)
                             for (k in 0 until low.length - 1) {
-                                val c = low[k].toString()
-                                tokens.add(if (c == "e") Token(TokenType.CONST, c) else Token(TokenType.VAR, c))
+                                tokens.add(Token(TokenType.VAR, low[k].toString()))
                             }
                             val lastChar = low.last().toString()
                             val sub = parseSubscriptAt(input, j)
@@ -373,11 +484,10 @@ object MathIrNormalizer {
                     low == "de" || low == "of" -> tokens.add(Token(TokenType.PCT_KW, low))
                     low in KNOWN_FUNCTIONS -> tokens.add(Token(TokenType.FUNC, low))
                     word.length == 1 -> tokens.add(Token(TokenType.VAR, low))
-                    word.length in 2..3 && !isFollowedByOpenParen(input, j) -> {
-                        // Implicit multiplication of short adjacent math variables (e.g. xy^{3} -> x * y^3, 2xy -> 2 * x * y)
+                    isUnambiguousCoordinateProduct(low) && !isFollowedByOpenParen(input, j) -> {
+                        // Deterministic implicit product limited strictly to distinct Cartesian coordinates {x, y, z}
                         for (c in low) {
-                            val sym = c.toString()
-                            tokens.add(if (sym == "e") Token(TokenType.CONST, sym) else Token(TokenType.VAR, sym))
+                            tokens.add(Token(TokenType.VAR, c.toString()))
                         }
                     }
                     else -> tokens.add(Token(TokenType.IDENT, word))
@@ -409,6 +519,19 @@ object MathIrNormalizer {
         return tokens
     }
 
+    private fun extractMacroGroupAfter(input: String, afterCmdIdx: Int): Pair<String, Int>? {
+        var braceIdx = afterCmdIdx
+        while (braceIdx < input.length && input[braceIdx].isWhitespace()) braceIdx++
+        if (braceIdx >= input.length || input[braceIdx] != '{') return null
+        return extractBalancedGroup(input, braceIdx, '{', '}')
+    }
+
+    private fun isUnambiguousCoordinateProduct(low: String): Boolean {
+        if (low.length !in 2..3) return false
+        if (!low.all { it in COORDINATE_IMPLICIT_VARS }) return false
+        return low.toSet().size == low.length
+    }
+
     private fun isFollowedByOpenParen(input: String, idx: Int): Boolean {
         var k = idx
         while (k < input.length && input[k].isWhitespace()) k++
@@ -417,19 +540,20 @@ object MathIrNormalizer {
 
     private fun parseSubscriptAt(input: String, underscoreIdx: Int): Pair<String, Int>? {
         if (underscoreIdx >= input.length || input[underscoreIdx] != '_') return null
-        var k = underscoreIdx + 1
+        val k = underscoreIdx + 1
         var braceIdx = k
         while (braceIdx < input.length && input[braceIdx].isWhitespace()) braceIdx++
         return if (braceIdx < input.length && input[braceIdx] == '{') {
             val grp = extractBalancedGroup(input, braceIdx, '{', '}') ?: return null
-            val compact = grp.first.trim().replace(Regex("""\s+"""), "")
+            val unwrapped = unwrapSubscriptStyleMacros(grp.first)
+            val compact = unwrapped.trim().replace(Regex("""\s+"""), "")
             if (compact.isEmpty() || !BRACED_SUBSCRIPT_ALLOWED.matches(compact)) return null
             compact to (grp.second + 1)
         } else {
             if (k >= input.length || !input[k].isLetterOrDigit()) return null
-            val start = k
-            while (k < input.length && input[k].isLetterOrDigit()) k++
-            input.substring(start, k) to k
+            var end = k
+            while (end < input.length && input[end].isLetterOrDigit()) end++
+            input.substring(k, end) to end
         }
     }
 
@@ -510,10 +634,19 @@ object MathIrNormalizer {
             return tok.type == TokenType.VAR ||
                 tok.type == TokenType.CONST ||
                 tok.type == TokenType.FUNC ||
+                tok.type == TokenType.UNSUPPORTED_OPERATOR ||
+                tok.type == TokenType.SEMANTIC_VECTOR_MACRO ||
                 tok.type == TokenType.LPAREN ||
                 tok.type == TokenType.FRAC ||
                 tok.type == TokenType.SQRT ||
                 tok.type == TokenType.UNICODE_SQRT
+        }
+
+        private fun canStartOperatorArg(tok: Token?): Boolean {
+            if (tok == null) return false
+            return tok.type == TokenType.NUMBER ||
+                tok.type == TokenType.LBRACE ||
+                canStartImplicitFactor(tok)
         }
 
         private fun parseMultiplicative(): MathIrNode {
@@ -559,9 +692,19 @@ object MathIrNormalizer {
 
         private fun parsePostfix(): MathIrNode {
             var node = parsePrimary()
-            while (peek()?.type == TokenType.BANG) {
-                consume()
-                node = MathIrNode.FunctionCall("fact", node)
+            while (true) {
+                val next = peek()
+                when (next?.type) {
+                    TokenType.BANG -> {
+                        consume()
+                        node = MathIrNode.FunctionCall("fact", node)
+                    }
+                    TokenType.SEMANTIC_TEXT_MACRO -> {
+                        consume()
+                        node = MathIrNode.TextAnnotation(node, next.value)
+                    }
+                    else -> break
+                }
             }
             return node
         }
@@ -631,6 +774,24 @@ object MathIrNormalizer {
                         parsePower()
                     }
                     if (fn == "sqrt") MathIrNode.Root(arg, null) else MathIrNode.FunctionCall(fn, arg)
+                }
+                TokenType.UNSUPPORTED_OPERATOR -> {
+                    val opName = consume()!!.value
+                    val arg = when {
+                        peek()?.type == TokenType.LPAREN -> {
+                            consume()
+                            val a = parseAdditive()
+                            expect(TokenType.RPAREN)
+                            a
+                        }
+                        canStartOperatorArg(peek()) -> parsePower()
+                        else -> null
+                    }
+                    MathIrNode.UnsupportedOperator(opName, arg)
+                }
+                TokenType.SEMANTIC_TEXT_MACRO, TokenType.SEMANTIC_VECTOR_MACRO -> {
+                    consume()
+                    MathIrNode.UnsupportedMacro(tok.value)
                 }
                 TokenType.LPAREN -> {
                     consume()
@@ -753,6 +914,15 @@ object MathIrNormalizer {
         is MathIrNode.Equation -> {
             "${serializeToCalcSuits(node.lhs)} = ${serializeToCalcSuits(node.rhs)}"
         }
+        is MathIrNode.UnsupportedOperator -> {
+            if (node.argument != null) {
+                "\\operatorname{${node.name}}(${serializeToCalcSuits(node.argument)})"
+            } else {
+                "\\operatorname{${node.name}}"
+            }
+        }
+        is MathIrNode.UnsupportedMacro -> node.rawLatex
+        is MathIrNode.TextAnnotation -> "${serializeToCalcSuits(node.expression)} ${node.annotationLatex}"
     }
 
     fun collectVariables(node: MathIrNode, acc: LinkedHashSet<String> = LinkedHashSet()): Set<String> {
@@ -785,9 +955,53 @@ object MathIrNormalizer {
                 collectVariables(node.lhs, acc)
                 collectVariables(node.rhs, acc)
             }
-            is MathIrNode.NumberLiteral, is MathIrNode.Constant -> Unit
+            is MathIrNode.UnsupportedOperator -> node.argument?.let { collectVariables(it, acc) }
+            is MathIrNode.TextAnnotation -> collectVariables(node.expression, acc)
+            is MathIrNode.UnsupportedMacro, is MathIrNode.NumberLiteral, is MathIrNode.Constant -> Unit
         }
         return acc
+    }
+
+    private fun collectSemanticWarnings(node: MathIrNode, acc: MutableList<String>) {
+        when (node) {
+            is MathIrNode.UnsupportedOperator -> {
+                acc.add("unsupported_operator:${node.name}")
+                node.argument?.let { collectSemanticWarnings(it, acc) }
+            }
+            is MathIrNode.UnsupportedMacro -> acc.add("unsupported_semantic_macro:${node.rawLatex}")
+            is MathIrNode.TextAnnotation -> {
+                collectSemanticWarnings(node.expression, acc)
+                acc.add("unsupported_semantic_macro:${node.annotationLatex}")
+            }
+            is MathIrNode.UnaryOp -> collectSemanticWarnings(node.operand, acc)
+            is MathIrNode.BinaryOp -> {
+                collectSemanticWarnings(node.left, acc)
+                collectSemanticWarnings(node.right, acc)
+            }
+            is MathIrNode.Power -> {
+                collectSemanticWarnings(node.base, acc)
+                collectSemanticWarnings(node.exponent, acc)
+            }
+            is MathIrNode.Fraction -> {
+                collectSemanticWarnings(node.numerator, acc)
+                collectSemanticWarnings(node.denominator, acc)
+            }
+            is MathIrNode.Root -> {
+                collectSemanticWarnings(node.radicand, acc)
+                node.index?.let { collectSemanticWarnings(it, acc) }
+            }
+            is MathIrNode.Group -> collectSemanticWarnings(node.inner, acc)
+            is MathIrNode.FunctionCall -> collectSemanticWarnings(node.argument, acc)
+            is MathIrNode.PercentageOf -> {
+                collectSemanticWarnings(node.percent, acc)
+                collectSemanticWarnings(node.base, acc)
+            }
+            is MathIrNode.Equation -> {
+                collectSemanticWarnings(node.lhs, acc)
+                collectSemanticWarnings(node.rhs, acc)
+            }
+            is MathIrNode.NumberLiteral, is MathIrNode.Variable, is MathIrNode.Constant -> Unit
+        }
     }
 
     fun normalize(rawInput: String?, latexStrict: Boolean = false): MathIrNormalizationResult {
@@ -797,7 +1011,11 @@ object MathIrNormalizer {
             val ast = Parser(tokens).parseTopLevel()
             val normalized = serializeToCalcSuits(ast)
             val vars = collectVariables(ast).toList()
+            val semanticWarnings = mutableListOf<String>()
+            collectSemanticWarnings(ast, semanticWarnings)
+            val allWarnings = if (semanticWarnings.isEmpty()) surface.warnings else surface.warnings + semanticWarnings
             val kind = when {
+                semanticWarnings.isNotEmpty() -> MathExpressionKind.UNSUPPORTED_SEMANTIC
                 ast is MathIrNode.PercentageOf -> {
                     if (vars.isEmpty() && isSimpleNumericNode(ast.percent) && isSimpleNumericNode(ast.base)) {
                         MathExpressionKind.PERCENTAGE_OF
@@ -820,7 +1038,7 @@ object MathIrNormalizer {
                 ast = ast,
                 kind = kind,
                 variables = vars,
-                warnings = surface.warnings,
+                warnings = allWarnings,
                 error = null,
             )
         } catch (e: Exception) {
