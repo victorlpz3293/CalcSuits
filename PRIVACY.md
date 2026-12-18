@@ -1,6 +1,11 @@
+[Español](#es) | [English](#en)
+
+---
+
+<a id="es"></a>
 # Política de Privacidad — CalcSuits
 
-**Última actualización:** noviembre de 2026
+**Última actualización:** diciembre de 2026
 
 En **CalcSuits** respetamos tu privacidad. Esta política explica de forma clara qué datos maneja la aplicación y cómo utiliza el acceso a Internet.
 
@@ -67,11 +72,70 @@ Si tienes preguntas sobre esta Política de Privacidad o sobre el tratamiento de
 
 ---
 
-# Privacy Policy — CalcSuits (English Summary)
+<a id="en"></a>
+# Privacy Policy — CalcSuits
 
-**Last updated:** November 2026
+**Last updated:** December 2026
 
-- **No personal data collection:** CalcSuits does not collect, sell, share, or transmit personal data, images, formulas, analytics, crash telemetry, or advertising identifiers, and requires no account.
-- **On-device storage & local OCR:** Calculation history (Room), preferences (DataStore), cached currency exchange rates (DataStore), and the optional on-demand local OCR model (`TexTeller3-ONNX`, verified via SHA-256 in private `filesDir`) stay exclusively on your device (`android:allowBackup="false"`). Temporary camera captures in `cacheDir/ocr_tmp/` are deleted automatically after processing, cancellation, or app restart.
-- **Limited HTTPS usage:** `INTERNET` is used solely to fetch public exchange rates from **ExchangeRate-API** (`https://open.er-api.com`) and, only if requested by the user, for the one-time HTTPS download of the offline `TexTeller3-ONNX` model from Hugging Face. No user images or expressions are ever uploaded.
-- **Least-privilege permissions:** `CAMERA` is requested strictly on demand when tapping the camera scan button inside the Solver. Gallery selection uses the zero-permission Android Photo Picker (`PickVisualMedia`). CalcSuits never requests storage, location, microphone, or contacts permissions.
+At **CalcSuits**, we respect your privacy. This policy clearly explains what data the application handles and how it uses Internet access.
+
+---
+
+## 1. Data We Collect
+
+**CalcSuits does not collect, transmit, or store personal data on our own servers or on third-party servers.**
+
+In particular, the application:
+- Does not request registration, sign-in, email addresses, or identifying information.
+- Does not integrate analytics, tracking, telemetry, or advertising network SDKs.
+- Does not collect location, contacts, photos, files, or device advertising identifiers.
+
+---
+
+## 2. Local Storage on Your Device
+
+All information generated while you use CalcSuits remains exclusively on your device:
+- **Calculation history:** stored locally using Room (SQLite).
+- **User preferences** (theme, language, decimal precision, angle unit, haptic feedback): stored locally using Jetpack DataStore.
+- **Exchange rate cache:** the most recently fetched rates and their update timestamp are stored locally in DataStore to allow offline use.
+- **Local OCR model (optional, on demand):** if you choose to enable formula scanning inside the Solver, the `TexTeller3-ONNX` model files (~195 MB) are saved in the app's private storage (`filesDir/ocr_models/`) after verifying their SHA-256 integrity. All OCR inferences run 100% offline on your device. Photos temporarily captured in `cacheDir/ocr_tmp/` are automatically deleted upon completion, cancellation, or app restart.
+
+Android automatic cloud backup is disabled (`android:allowBackup="false"`). You can delete your history at any time from **Settings → Clear calculation history**, or erase all local data (including the OCR model if you downloaded it) by uninstalling the application or clearing its storage in system settings.
+
+---
+
+## 3. Internet Access (Strictly Limited Uses)
+
+CalcSuits declares the `android.permission.INTERNET` permission and uses it **only** in two optional cases:
+
+1. **Exchange rates (Currency section):** when fetching or updating currencies from **ExchangeRate-API** (`https://open.er-api.com`) over HTTPS.
+2. **One-time on-demand download of the local OCR model (Solver section):** only if you tap to download the `TexTeller3-ONNX` model from Hugging Face (`https://huggingface.co/onnx-community/TexTeller3-ONNX`) over HTTPS with strict SHA-256 verification. Once downloaded, OCR recognition works completely offline.
+
+- CalcSuits **never** sends your images, photographs, mathematical formulas, or personal data to our own servers or to third-party servers.
+- As with any standard HTTPS request on the Internet, the service provider may receive basic technical connection metadata (such as your IP address) subject to their policies ([ExchangeRate-API](https://www.exchangerate-api.com), [Hugging Face](https://huggingface.co/privacy)).
+- If you prefer to use the app without Internet access, the calculator, deterministic solver, contextual 2D grapher, and OCR (once the model is downloaded) work 100% offline.
+
+---
+
+## 4. Device Permissions
+
+- **`android.permission.CAMERA` (optional and on demand):** requested only when you tap the camera button inside the **Solver** to photograph a mathematical formula. If you deny it, you can continue using the app normally or select images using the system **Android Photo Picker** (which requires no storage permissions).
+- **No broad storage permissions:** CalcSuits never requests `READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, or `READ_MEDIA_VIDEO`. It also never accesses the microphone, location, or contacts.
+
+---
+
+## 5. Children's Privacy
+
+Because CalcSuits does not collect personal data of any kind, it is safe for users of all ages.
+
+---
+
+## 6. Changes to This Policy
+
+If future versions introduce optional features that require new permissions or network services, this policy will be updated prior to release indicating the new effective date.
+
+---
+
+## 7. Contact
+
+If you have questions about this Privacy Policy or about data handling in CalcSuits, you can open an issue in the official project repository or consult the documentation in [README.md](README.md).

@@ -99,7 +99,7 @@ import kotlin.math.roundToInt
 
 private const val AUTHOR_NAME = "Victor R. Lopez"
 private const val SOURCE_REPO_URL = "https://github.com/victorlpz3293/CalcSuits"
-private const val PRIVACY_POLICY_URL = "https://github.com/victorlpz3293/CalcSuits/blob/main/PRIVACY.md"
+internal const val PRIVACY_POLICY_URL = "https://github.com/victorlpz3293/CalcSuits/blob/main/PRIVACY.md"
 private const val GPL_V3_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
 
 private enum class AppLanguageOption(
@@ -125,6 +125,7 @@ fun SettingsScreen(
     var showClearDialog by remember { mutableStateOf(false) }
     var showGplDialog by remember { mutableStateOf(false) }
     var showThirdPartyDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
     var historyClearedFeedback by remember { mutableStateOf(false) }
     val extColors = CalcSuitsTheme.colors
     val locale = rememberCurrentLocale()
@@ -525,8 +526,7 @@ fun SettingsScreen(
                     AboutActionButton(
                         icon = Icons.Default.Policy,
                         label = stringResource(R.string.settings_about_privacy_button),
-                        trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
-                        onClick = { runCatching { uriHandler.openUri(PRIVACY_POLICY_URL) } },
+                        onClick = { showPrivacyDialog = true },
                         modifier = Modifier.testTag("settings_about_privacy_button")
                     )
                 }
@@ -619,6 +619,51 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = { showThirdPartyDialog = false }) {
                     Text(stringResource(R.string.settings_about_close))
+                }
+            }
+        )
+    }
+
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Text(
+                    text = stringResource(R.string.settings_about_privacy_button),
+                    modifier = Modifier.testTag("settings_about_privacy_dialog_title")
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_about_privacy_dialog_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("settings_about_privacy_dialog_body")
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showPrivacyDialog = false },
+                    modifier = Modifier.testTag("settings_about_privacy_close_button")
+                ) {
+                    Text(stringResource(R.string.settings_about_close))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        runCatching { uriHandler.openUri(PRIVACY_POLICY_URL) }
+                    },
+                    modifier = Modifier.testTag("settings_about_privacy_full_button")
+                ) {
+                    Text(stringResource(R.string.settings_about_view_full_privacy))
                 }
             }
         )
