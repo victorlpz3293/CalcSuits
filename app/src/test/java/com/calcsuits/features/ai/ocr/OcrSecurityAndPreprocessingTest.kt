@@ -5,7 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.media.ExifInterface
+import android.net.Uri
+import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -377,6 +378,46 @@ class OcrSecurityAndPreprocessingTest {
             // After rotating 90 deg CW, 200x100 must become 100x200 before preprocessing
             assertEquals("Expected upright width after EXIF 90-degree rotation", 100, decoded.grayImage.width)
             assertEquals("Expected upright height after EXIF 90-degree rotation", 200, decoded.grayImage.height)
+            // Black stripe originally on left (x in 0..20) rotates 90 deg CW to the top (y in 0..20)
+            val topCenterLum = decoded.grayImage.pixels[10 * decoded.grayImage.width + 50].toInt() and 0xFF
+            val bottomCenterLum = decoded.grayImage.pixels[190 * decoded.grayImage.width + 50].toInt() and 0xFF
+            assertTrue("Expected rotated dark stripe near top, lum=$topCenterLum", topCenterLum < 50)
+            assertTrue("Expected white background near bottom, lum=$bottomCenterLum", bottomCenterLum > 200)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun imageDecoderAppliesExifOrientationForGalleryUriAndHorizontalFlip() {
+        val dir = File(context.cacheDir, "test_exif_uri_${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val flippedJpeg = File(dir, "gallery_flipped_h.jpg")
+            val bmp = Bitmap.createBitmap(120, 60, Bitmap.Config.ARGB_8888)
+            Canvas(bmp).apply {
+                drawColor(Color.WHITE)
+                val paint = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL }
+                // Black stripe on left side (x in 0..24)
+                drawRect(0f, 0f, 24f, 60f, paint)
+            }
+            FileOutputStream(flippedJpeg).use { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            bmp.recycle()
+
+            val exif = ExifInterface(flippedJpeg.absolutePath)
+            exif.setAttribute(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL.toString(),
+            )
+            exif.saveAttributes()
+
+            val decoded = OcrImageDecoder.decodeUriToGray(context.contentResolver, Uri.fromFile(flippedJpeg))
+            assertEquals(120, decoded.grayImage.width)
+            assertEquals(60, decoded.grayImage.height)
+            // After horizontal flip, the black stripe moves from left to right
+            val leftMidLum = decoded.grayImage.pixels[30 * decoded.grayImage.width + 10].toInt() and 0xFF
+            val rightMidLum = decoded.grayImage.pixels[30 * decoded.grayImage.width + 110].toInt() and 0xFF
+            assertTrue("Expected white on left after horizontal flip, lum=$leftMidLum", leftMidLum > 200)
+            assertTrue("Expected dark stripe on right after horizontal flip, lum=$rightMidLum", rightMidLum < 50)
         } finally {
             dir.deleteRecursively()
         }

@@ -149,6 +149,13 @@ class MathExpressionEvaluatorTest {
         assertEquals("4", evaluator.evaluate("(-2)^2").stripTrailingZeros().toPlainString())
     }
 
+    @Test
+    fun unaryMinusWithMultiplicationPowerAndFactorialMatchesStandardPrecedence() {
+        assertEquals("-12", evaluator.evaluate("-2^2*3").stripTrailingZeros().toPlainString())
+        assertEquals("-18", evaluator.evaluate("2*-3^2").stripTrailingZeros().toPlainString())
+        assertEquals("-2", evaluator.evaluate("-2!").stripTrailingZeros().toPlainString())
+    }
+
     private fun assertMathError(expected: MathError, block: () -> Unit) {
         try {
             block()

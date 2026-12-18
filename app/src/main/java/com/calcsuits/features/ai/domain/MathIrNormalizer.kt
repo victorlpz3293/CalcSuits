@@ -22,13 +22,12 @@ package com.calcsuits.features.ai.domain
  * AST-based Mathematical Intermediate Representation (`MathIrNode`), Recursive-Descent LaTeX/OCR
  * Parser, and Precedence-Aware Serializer compatible with CalcSuits's `MathExpressionEvaluator`.
  *
- * CRITICAL PRECEDENCE NOTE (verified in MathExpressionEvaluator.kt):
- *   precedence = { "+":1, "-":1, "*":2, "/":2, "%":2, "^":3, "u-":4 }
- *   Because unary minus ("u-") has HIGHER precedence (4) than exponentiation ("^", 3),
- *   "-x^2" in MathExpressionEvaluator evaluates as "(-x)^2".
- *   Therefore, UnaryOp("-", Power(base, exp)) MUST be serialized as "-(base^exp)"
- *   to preserve standard mathematical semantics (-4 for x=2), whereas
- *   Power(UnaryOp("-", x), 2) is serialized as "(-x)^2" (+4 for x=2).
+ * PRECEDENCE NOTE (synchronized with MathExpressionEvaluator.kt):
+ *   precedence = { "+":1, "-":1, "*":2, "/":2, "%":2, "u-":3, "^":4 }
+ *   Unary minus ("u-") has lower precedence than exponentiation ("^") and higher precedence
+ *   than multiplicative operators ("*", "/", "%"), so "-x^2" evaluates as "-(x^2)".
+ *   UnaryOp("-", Power(base, exp)) is serialized explicitly as "-(base^exp)" for clarity,
+ *   whereas Power(UnaryOp("-", x), 2) is serialized as "(-x)^2".
  */
 sealed interface MathIrNode {
     data class NumberLiteral(val raw: String) : MathIrNode

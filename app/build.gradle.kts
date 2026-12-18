@@ -86,6 +86,10 @@ android {
     }
 }
 
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
@@ -120,6 +124,7 @@ dependencies {
 
     // ONNX Runtime Android para OCR matemático 100% local (Apache-2.0 / MIT)
     implementation(libs.onnxruntime.android)
+    implementation(libs.androidx.exifinterface)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -61,8 +61,8 @@ class MathExpressionEvaluator(
         "*" to 2,
         "/" to 2,
         "%" to 2,
-        "^" to 3,
-        "u-" to 4
+        "u-" to 3,
+        "^" to 4
     )
     private val rightAssociative = setOf("^", "u-")
 
@@ -209,6 +209,9 @@ class MathExpressionEvaluator(
                     if (operators.isNotEmpty() && operators.peekLast() in functions) {
                         output.add(operators.removeLast())
                     }
+                }
+                token == "u-" -> {
+                    operators.addLast(token)
                 }
                 token in precedence -> {
                     while (operators.isNotEmpty() && operators.peekLast() != "(") {

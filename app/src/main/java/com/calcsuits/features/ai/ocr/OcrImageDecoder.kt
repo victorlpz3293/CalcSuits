@@ -3,7 +3,9 @@ package com.calcsuits.features.ai.ocr
 import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.net.Uri
+import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
@@ -15,6 +17,7 @@ import kotlin.math.max
  * Enforces:
  * - Two-pass decoding (`inJustDecodeBounds = true` first) to prevent OOM on multi-megapixel camera photos.
  * - Power-of-two `BitmapFactory.Options.inSampleSize` limiting the decoded max dimension to ~1024 px.
+ * - EXIF orientation normalization (rotation & flip) for both camera files and gallery URIs.
  * - Hard guards against invalid, empty, or excessively large dimensions.
  * - Immediate `Bitmap.recycle()` in `finally` after extracting the compact grayscale buffer.
  */
@@ -108,6 +111,7 @@ object OcrImageDecoder {
         }
 
         val sampleSize = calculateInSampleSize(origW, origH, maxDimension)
+        val exifOrientation = readExifOrientation(openStream)
         val decodeOpts = BitmapFactory.Options().apply {
             inSampleSize = sampleSize
             inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -118,8 +122,10 @@ object OcrImageDecoder {
             BitmapFactory.decodeStream(stream, null, decodeOpts)
         } ?: throw InvalidImageException("Failed to decode image bitmap.")
 
+        var orientedBitmap: Bitmap = decodedBitmap
         try {
-            val gray = TexTellerImagePreprocessor.fromBitmap(decodedBitmap)
+            orientedBitmap = applyExifOrientation(decodedBitmap, exifOrientation)
+            val gray = TexTellerImagePreprocessor.fromBitmap(orientedBitmap)
             return DecodedGrayResult(
                 grayImage = gray,
                 originalWidth = origW,
@@ -127,9 +133,44 @@ object OcrImageDecoder {
                 sampleSize = sampleSize,
             )
         } finally {
+            if (orientedBitmap !== decodedBitmap && !orientedBitmap.isRecycled) {
+                orientedBitmap.recycle()
+            }
             if (!decodedBitmap.isRecycled) {
                 decodedBitmap.recycle()
             }
         }
+    }
+
+    private fun readExifOrientation(openStream: () -> InputStream): Int {
+        return runCatching {
+            openStream().use { stream ->
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL,
+                )
+            }
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+    }
+
+    private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(270f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            else -> return bitmap
+        }
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
 }

@@ -11,15 +11,16 @@ Una suite matemática y técnica modular para Android: rápida, determinista, re
 - [x] Arquitectura modular (Clean Architecture + MVVM + Navigation Drawer).
 - [x] **Calculadora básica y científica:** operaciones con `BigDecimal`, funciones científicas (`Double` → `BigDecimal`), memoria (`MC`/`MR`/`M+`/`M-`) e historial local en Room.
 - [x] **Gráficas 2D:** renderizado nativo en `Canvas` con zoom, paneo, trazado de puntos y manejo de discontinuidades.
-- [x] **Solucionador local determinista:** resolución paso a paso de expresiones, porcentajes y ecuaciones lineales/cuadráticas sin dependencia de servicios externos.
+- [x] **Solucionador local determinista y OCR matemático local opcional:** resolución paso a paso de expresiones, porcentajes y ecuaciones lineales/cuadráticas con normalizador AST (`MathIrNormalizer`) y motor OCR local opcional (ONNX Runtime Android / TexTeller, descarga bajo demanda verificada por SHA-256, corrección EXIF en cámara y galería, sin servicios de IA externos).
 - [x] **Conversores de unidades y divisas:** 8 categorías offline + módulo de monedas conectado a **open.er-api.com** (sin clave API, con soporte nativo para `NIO`), caché local con fecha/hora en DataStore y atribución visible.
-- [x] **Finanzas:** préstamos con tabla de amortización, interés simple vs. compuesto e IVA/impuestos.
-- [x] **Ingeniería:** Ley de Ohm, potencia eléctrica, resistencias, divisor de voltaje y Subnetting IPv4.
+- [x] **Finanzas ampliadas:** préstamos con amortización **Francesa** y **Alemana** (individual y comparativa), periodicidad y capitalización configurables, convención **TNA/TEA**, prima opcional, selector de divisas (`NIO`, `USD`, `EUR`, `MXN`, `CRC`, `GBP`), interés simple vs. compuesto e IVA/impuestos.
+- [x] **Ingeniería:** Ley de Ohm, potencia eléctrica, resistencias, divisor de voltaje y **Subnetting IPv4** con análisis CIDR/máscara decimal y diseño de subredes **FLSM** y **VLSM**.
 - [x] **Programador:** conversión HEX/DEC/OCT/BIN (8–64 bits), operaciones bit a bit y matriz interactiva de bits.
 - [x] **Ajustes y ergonomía:** temas Sistema / Claro / Oscuro + Negro puro (OLED), regla global de encabezados fijos (`CalcPinnedScaffold`) y soporte completo edge-to-edge.
 
 ### Pruebas y calidad
-- [x] Suite de pruebas unitarias (JUnit + Coroutines Test): evaluador matemático, finanzas, ingeniería/IPv4, conversores, programador, migración de preferencias y repositorio de monedas con fake API.
+- [x] Suite de **178 pruebas unitarias** (JUnit, Kotlin Coroutines Test y Robolectric): evaluador matemático, normalizador AST, OCR/EXIF, gráficas 2D, finanzas ampliadas, ingeniería/FLSM/VLSM, conversores, programador, navegación, migración de preferencias y repositorio de monedas con fake API.
+- [x] Exportación de esquema Room v1 versionada en `app/schemas/` mediante KSP (`exportSchema = true`).
 - [x] Integración continua en GitHub Actions (`assembleDebug` + `testDebugUnitTest`).
 
 ### Idiomas (internacionalización)
@@ -36,7 +37,6 @@ Una suite matemática y técnica modular para Android: rápida, determinista, re
 ## v1.1+ — Evolución futura
 
 - [ ] **Asistente IA opcional con proveedor configurable:** capa opcional para explicaciones o resolución en lenguaje natural permitiendo al usuario elegir y configurar su propio proveedor/clave, manteniendo el solucionador determinista offline por defecto.
-- [ ] **OCR matemático con cámara:** captura de expresiones impresas o manuscritas directamente hacia la calculadora y el solucionador.
 - [ ] **Respaldo y exportación:** exportación/importación local (JSON/CSV) del historial de cálculos, tablas de amortización y preferencias del usuario.
 - [ ] **Gráficas avanzadas:** soporte para múltiples curvas simultáneas y detección de raíces/intersecciones.
 - [ ] **Cálculo matricial y estadística descriptiva:** nuevo módulo técnico orientado a estudiantes e ingeniería.
