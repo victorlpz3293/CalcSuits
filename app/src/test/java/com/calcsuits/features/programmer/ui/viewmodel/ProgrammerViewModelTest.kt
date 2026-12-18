@@ -4,6 +4,7 @@ import com.calcsuits.R
 import com.calcsuits.domain.model.UiText
 import com.calcsuits.domain.usecase.programmer.ConvertBaseUseCase
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -49,13 +50,18 @@ class ProgrammerViewModelTest {
         assertEquals("FF", viewModel.state.value.hexValue)
         assertEquals("1111 1111", viewModel.state.value.binValue)
 
-        // Overflow 8-bit: 256 wraps to 0
+        // Overflow 8-bit signed DEC: "256" exceeds [-128, 127], so '6' is rejected and state stays at 25 with warning
         viewModel.onClear()
         viewModel.selectBase(10)
         "256".forEach { viewModel.onKeyPress(it.toString()) }
-        assertEquals(0L, viewModel.state.value.rawValue)
-        assertEquals("0", viewModel.state.value.decValue)
-        assertEquals("0", viewModel.state.value.hexValue)
+        assertEquals(25L, viewModel.state.value.rawValue)
+        assertEquals("25", viewModel.state.value.input)
+        assertEquals("25", viewModel.state.value.decValue)
+        assertEquals("19", viewModel.state.value.hexValue)
+        assertEquals(
+            UiText.StringResource(R.string.prog_overflow_warning_signed, 8, "-128", "127"),
+            viewModel.state.value.overflowWarning
+        )
 
         // Downsizing from 16-bit 0x0080 (128) to 8-bit sign-extends to -128
         viewModel.onClear()
@@ -348,6 +354,76 @@ class ProgrammerViewModelTest {
         enterHex("00000000FFFFFFFF")
         viewModel.onBitwise("=")
         assertEquals(0L, viewModel.state.value.rawValue)
+    }
+
+    @Test
+    fun typingValueExceedingWordSizeRejectsOverflowAndKeepsDisplaySynchronized() {
+        // 8-bit DEC: typing "300" must NOT wrap to 44 (0x2C); it rejects the last '0' and keeps 30 (0x1E)
+        viewModel.selectWordSize(8)
+        viewModel.selectBase(10)
+        "300".forEach { viewModel.onKeyPress(it.toString()) }
+
+        val s8 = viewModel.state.value
+        assertEquals(30L, s8.rawValue)
+        assertEquals("30", s8.input)
+        assertEquals("30", s8.decValue)
+        assertEquals("1E", s8.hexValue)
+        assertEquals(
+            UiText.StringResource(R.string.prog_overflow_warning_signed, 8, "-128", "127"),
+            s8.overflowWarning
+        )
+
+        // Clearing or valid editing removes the overflow warning
+        viewModel.onBackspace()
+        assertNull(viewModel.state.value.overflowWarning)
+        assertEquals(3L, viewModel.state.value.rawValue)
+        assertEquals("3", viewModel.state.value.input)
+
+        // 8-bit HEX: "FF" fits (0x00..0xFF), third digit "0" overflows and is rejected
+        viewModel.onClear()
+        viewModel.selectBase(16)
+        enterHex("FF0")
+        assertEquals(-1L, viewModel.state.value.rawValue)
+        assertEquals("FF", viewModel.state.value.input)
+        assertEquals("FF", viewModel.state.value.hexValue)
+        assertEquals(
+            UiText.StringResource(R.string.prog_overflow_warning_unsigned, 8),
+            viewModel.state.value.overflowWarning
+        )
+
+        // 16-bit DEC: 32767 fits, 32768 overflows
+        viewModel.onClear()
+        viewModel.selectWordSize(16)
+        viewModel.selectBase(10)
+        "32767".forEach { viewModel.onKeyPress(it.toString()) }
+        assertNull(viewModel.state.value.overflowWarning)
+        assertEquals(32_767L, viewModel.state.value.rawValue)
+        assertEquals("32767", viewModel.state.value.input)
+
+        viewModel.onKeyPress("0")
+        assertEquals(32_767L, viewModel.state.value.rawValue)
+        assertEquals("32767", viewModel.state.value.input)
+        assertNotNull(viewModel.state.value.overflowWarning)
+
+        // 64-bit DEC: exceeding Long.MAX_VALUE rejects with signed 64-bit overflow warning
+        viewModel.onClear()
+        viewModel.selectWordSize(64)
+        viewModel.selectBase(10)
+        Long.MAX_VALUE.toString().forEach { viewModel.onKeyPress(it.toString()) }
+        assertNull(viewModel.state.value.overflowWarning)
+        assertEquals(Long.MAX_VALUE, viewModel.state.value.rawValue)
+        viewModel.onKeyPress("9")
+        assertEquals(Long.MAX_VALUE, viewModel.state.value.rawValue)
+        assertEquals(Long.MAX_VALUE.toString(), viewModel.state.value.input)
+        assertEquals(
+            UiText.StringResource(
+                R.string.prog_overflow_warning_signed,
+                64,
+                Long.MIN_VALUE.toString(),
+                Long.MAX_VALUE.toString()
+            ),
+            viewModel.state.value.overflowWarning
+        )
     }
 
     private fun enterHex(hex: String) {

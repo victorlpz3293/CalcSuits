@@ -117,7 +117,10 @@ class CalculateEngineeringUseCase @Inject constructor() {
 
     fun calculateVoltageDivider(vin: Double?, r1: Double?, r2: Double?): EngineeringOutput {
         if (vin == null || r1 == null || r2 == null) return EngineeringOutput()
-        if (r1 < 0 || r2 < 0 || (r1 + r2) == 0.0) {
+        if (r1 < 0 || r2 < 0) {
+            return EngineeringOutput(error = UiText.StringResource(R.string.eng_error_resistors_positive))
+        }
+        if ((r1 + r2) == 0.0) {
             return EngineeringOutput(error = UiText.StringResource(R.string.eng_error_resistor_sum_zero))
         }
         val vout = vin * (r2 / (r1 + r2))

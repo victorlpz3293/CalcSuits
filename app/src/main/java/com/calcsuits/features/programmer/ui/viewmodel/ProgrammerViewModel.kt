@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import com.calcsuits.R
 import com.calcsuits.domain.model.UiText
 import com.calcsuits.domain.usecase.programmer.ConvertBaseUseCase
+import com.calcsuits.domain.usecase.programmer.DecodeWithinWidthResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,7 +23,8 @@ data class ProgrammerState(
     val pendingOperand: Long? = null,
     val pendingOperator: String? = null,
     val pendingExpression: String = "",
-    val lastOperation: UiText? = null
+    val lastOperation: UiText? = null,
+    val overflowWarning: UiText? = null
 )
 
 @HiltViewModel
@@ -35,14 +37,14 @@ class ProgrammerViewModel @Inject constructor(
     fun selectBase(base: Int) {
         val current = _state.value
         val newInput = convertBaseUseCase.encodeRaw(current.rawValue, base, current.wordSize)
-        _state.update { it.copy(activeBase = base, input = newInput) }
+        _state.update { it.copy(activeBase = base, input = newInput, overflowWarning = null) }
     }
 
     fun selectWordSize(size: Int) {
         if (size !in setOf(8, 16, 32, 64)) return
         val current = _state.value
         val normalized = convertBaseUseCase.normalizeSigned(current.rawValue, size)
-        updateFromValue(normalized, size = size, base = current.activeBase)
+        updateFromValue(normalized, size = size, base = current.activeBase, overflowWarning = null)
     }
 
     fun onKeyPress(digit: String) {
@@ -58,9 +60,28 @@ class ProgrammerViewModel @Inject constructor(
         if (upper.length != 1 || upper[0] !in validChars) return
 
         val nextInput = if (current.input == "0") upper else current.input + upper
-        val decoded = convertBaseUseCase.decode(nextInput, current.activeBase) ?: return
-        val normalized = convertBaseUseCase.normalizeSigned(decoded, current.wordSize)
-        updateFromValue(normalized, explicitInput = nextInput)
+        when (val result = convertBaseUseCase.decodeWithinWordSize(nextInput, current.activeBase, current.wordSize)) {
+            is DecodeWithinWidthResult.Success -> {
+                updateFromValue(result.normalizedValue, overflowWarning = null)
+            }
+            DecodeWithinWidthResult.Overflow -> {
+                val warning = if (current.activeBase == 10) {
+                    UiText.StringResource(
+                        R.string.prog_overflow_warning_signed,
+                        current.wordSize,
+                        convertBaseUseCase.signedMin(current.wordSize).toString(),
+                        convertBaseUseCase.signedMax(current.wordSize).toString()
+                    )
+                } else {
+                    UiText.StringResource(
+                        R.string.prog_overflow_warning_unsigned,
+                        current.wordSize
+                    )
+                }
+                _state.update { it.copy(overflowWarning = warning) }
+            }
+            DecodeWithinWidthResult.Invalid -> return
+        }
     }
 
     fun onBackspace() {
@@ -69,7 +90,7 @@ class ProgrammerViewModel @Inject constructor(
         val next = if (dropped.isEmpty() || dropped == "-") "0" else dropped
         val decoded = convertBaseUseCase.decode(next, current.activeBase) ?: 0L
         val normalized = convertBaseUseCase.normalizeSigned(decoded, current.wordSize)
-        updateFromValue(normalized, explicitInput = next)
+        updateFromValue(normalized, overflowWarning = null)
     }
 
     fun onClear() {
@@ -84,7 +105,8 @@ class ProgrammerViewModel @Inject constructor(
                 pendingOperand = null,
                 pendingOperator = null,
                 pendingExpression = "",
-                lastOperation = null
+                lastOperation = null,
+                overflowWarning = null
             )
         }
     }
@@ -94,7 +116,11 @@ class ProgrammerViewModel @Inject constructor(
         if (bitIndex !in 0 until current.wordSize) return
         val flipped = current.rawValue xor (1L shl bitIndex)
         val normalized = convertBaseUseCase.normalizeSigned(flipped, current.wordSize)
-        updateFromValue(normalized, lastOp = UiText.StringResource(R.string.prog_last_op_toggle_bit, bitIndex))
+        updateFromValue(
+            normalized,
+            lastOp = UiText.StringResource(R.string.prog_last_op_toggle_bit, bitIndex),
+            overflowWarning = null
+        )
     }
 
     fun onBitwise(operation: String) {
@@ -102,16 +128,16 @@ class ProgrammerViewModel @Inject constructor(
         when (operation) {
             "NOT" -> {
                 val res = convertBaseUseCase.normalizeSigned(current.rawValue.inv(), current.wordSize)
-                updateFromValue(res, lastOp = UiText.DynamicString("NOT"))
+                updateFromValue(res, lastOp = UiText.DynamicString("NOT"), overflowWarning = null)
             }
             "SHL" -> {
                 val res = convertBaseUseCase.normalizeSigned(current.rawValue shl 1, current.wordSize)
-                updateFromValue(res, lastOp = UiText.DynamicString("<< 1"))
+                updateFromValue(res, lastOp = UiText.DynamicString("<< 1"), overflowWarning = null)
             }
             "SHR" -> {
                 val masked = if (current.wordSize == 64) current.rawValue else current.rawValue and convertBaseUseCase.maskFor(current.wordSize)
                 val res = convertBaseUseCase.normalizeSigned(masked ushr 1, current.wordSize)
-                updateFromValue(res, lastOp = UiText.DynamicString(">> 1"))
+                updateFromValue(res, lastOp = UiText.DynamicString(">> 1"), overflowWarning = null)
             }
             "AND", "OR", "XOR", "NAND", "NOR" -> {
                 val left = if (current.pendingOperand != null && current.pendingOperator != null) {
@@ -130,7 +156,8 @@ class ProgrammerViewModel @Inject constructor(
                         hexValue = "0",
                         decValue = "0",
                         octValue = "0",
-                        binValue = convertBaseUseCase.encodeUnsigned(0L, 2, current.wordSize)
+                        binValue = convertBaseUseCase.encodeUnsigned(0L, 2, current.wordSize),
+                        overflowWarning = null
                     )
                 }
             }
@@ -141,9 +168,9 @@ class ProgrammerViewModel @Inject constructor(
                 val leftStr = convertBaseUseCase.encodeRaw(left, current.activeBase, current.wordSize)
                 val rightStr = convertBaseUseCase.encodeRaw(current.rawValue, current.activeBase, current.wordSize)
                 _state.update {
-                    it.copy(pendingOperand = null, pendingOperator = null, pendingExpression = "")
+                    it.copy(pendingOperand = null, pendingOperator = null, pendingExpression = "", overflowWarning = null)
                 }
-                updateFromValue(res, lastOp = UiText.DynamicString("$leftStr $op $rightStr"))
+                updateFromValue(res, lastOp = UiText.DynamicString("$leftStr $op $rightStr"), overflowWarning = null)
             }
         }
     }
@@ -164,10 +191,10 @@ class ProgrammerViewModel @Inject constructor(
         value: Long,
         size: Int = _state.value.wordSize,
         base: Int = _state.value.activeBase,
-        explicitInput: String? = null,
-        lastOp: UiText? = _state.value.lastOperation
+        lastOp: UiText? = _state.value.lastOperation,
+        overflowWarning: UiText? = _state.value.overflowWarning
     ) {
-        val rawInput = explicitInput ?: convertBaseUseCase.encodeRaw(value, base, size)
+        val rawInput = convertBaseUseCase.encodeRaw(value, base, size)
         _state.update {
             it.copy(
                 rawValue = value,
@@ -178,7 +205,8 @@ class ProgrammerViewModel @Inject constructor(
                 decValue = convertBaseUseCase.normalizeSigned(value, size).toString(),
                 octValue = convertBaseUseCase.encodeUnsigned(value, 8, size),
                 binValue = convertBaseUseCase.encodeUnsigned(value, 2, size),
-                lastOperation = lastOp
+                lastOperation = lastOp,
+                overflowWarning = overflowWarning
             )
         }
     }

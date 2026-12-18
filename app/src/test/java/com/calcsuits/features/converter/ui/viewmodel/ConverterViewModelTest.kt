@@ -170,8 +170,10 @@ class ConverterViewModelTest {
         advanceUntilIdle()
 
         assertTrue(vm.state.value.isCurrencyOffline)
+        assertTrue(vm.state.value.isUsingDefaultFallbackRates)
         assertFalse(vm.state.value.isRefreshingCurrency)
         assertEquals("920.00", vm.state.value.toValue)
+        assertEquals(setOf("EUR", "NIO", "MXN", "CRC", "GBP"), vm.state.value.referenceCurrencySymbols)
         val status = vm.state.value.currencyStatusText as UiText.StringResource
         assertEquals(R.string.converter_rates_offline_reference, status.resId)
     }
@@ -246,6 +248,61 @@ class ConverterViewModelTest {
 
             vm.onValueChange("100")
         }
+    }
+
+    @Test
+    fun temperatureBelowAbsoluteZeroSetsInputErrorAndClearsResult() = runTest {
+        val repo = FakeCurrencyRepository(
+            cached = null,
+            refreshHandler = { _, _ -> Result.failure(IOException("Offline")) }
+        )
+        val vm = ConverterViewModel(ConvertUnitsUseCase(), repo)
+        vm.updateLocale(Locale.US)
+        vm.onCategorySelected(ConversionCategory.Temperature)
+
+        val celsius = ConversionCategory.Temperature.units.first { it.symbol == "°C" }
+        val fahrenheit = ConversionCategory.Temperature.units.first { it.symbol == "°F" }
+        val kelvin = ConversionCategory.Temperature.units.first { it.symbol == "K" }
+
+        // Exact absolute zero is accepted
+        vm.onUnitChange(from = true, unit = celsius)
+        vm.onUnitChange(from = false, unit = kelvin)
+        vm.onValueChange("-273.15")
+        assertNull(vm.state.value.inputError)
+        assertEquals("0", vm.state.value.toValue)
+
+        // Below absolute zero in °C is rejected with localized error
+        vm.onValueChange("-273.16")
+        assertEquals(
+            UiText.StringResource(R.string.converter_error_below_absolute_zero),
+            vm.state.value.inputError
+        )
+        assertEquals("", vm.state.value.toValue)
+        assertTrue(vm.state.value.allUnitPreviews.isEmpty())
+
+        // Below absolute zero in °F is rejected
+        vm.onUnitChange(from = true, unit = fahrenheit)
+        vm.onValueChange("-460")
+        assertEquals(
+            UiText.StringResource(R.string.converter_error_below_absolute_zero),
+            vm.state.value.inputError
+        )
+        assertEquals("", vm.state.value.toValue)
+
+        // Below absolute zero in K is rejected
+        vm.onUnitChange(from = true, unit = kelvin)
+        vm.onUnitChange(from = false, unit = celsius)
+        vm.onValueChange("-0.1")
+        assertEquals(
+            UiText.StringResource(R.string.converter_error_below_absolute_zero),
+            vm.state.value.inputError
+        )
+        assertEquals("", vm.state.value.toValue)
+
+        // Valid temperature clears the error
+        vm.onValueChange("0")
+        assertNull(vm.state.value.inputError)
+        assertEquals("-273.15", vm.state.value.toValue)
     }
 
     private class FakeCurrencyRepository(

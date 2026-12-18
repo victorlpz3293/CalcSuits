@@ -35,8 +35,10 @@ data class ConverterState(
     val allUnitPreviews: List<UnitConversionPreview> = emptyList(),
     val isRefreshingCurrency: Boolean = false,
     val isCurrencyOffline: Boolean = false,
+    val isUsingDefaultFallbackRates: Boolean = false,
     val currencyStatusText: UiText? = null,
-    val referenceCurrencySymbols: Set<String> = emptySet()
+    val referenceCurrencySymbols: Set<String> = emptySet(),
+    val inputError: UiText? = null
 )
 
 @HiltViewModel
@@ -83,6 +85,11 @@ class ConverterViewModel @Inject constructor(
                     referenceSymbols
                 } else {
                     emptySet()
+                },
+                isUsingDefaultFallbackRates = if (category == ConversionCategory.Currency) {
+                    currencyUpdatedAtMillis == null && it.isCurrencyOffline
+                } else {
+                    false
                 }
             )
         }
@@ -170,10 +177,23 @@ class ConverterViewModel @Inject constructor(
                     )
                 }
                 .onFailure {
+                    val usingDefaults = currencyUpdatedAtMillis == null
+                    if (usingDefaults) {
+                        referenceSymbols = ConversionCategory.Currency.units
+                            .map { it.symbol }
+                            .filter { it != CurrencyRepository.DEFAULT_BASE }
+                            .toSet()
+                    }
                     _state.update {
                         it.copy(
                             isRefreshingCurrency = false,
                             isCurrencyOffline = true,
+                            isUsingDefaultFallbackRates = usingDefaults,
+                            referenceCurrencySymbols = if (it.selectedCategory == ConversionCategory.Currency) {
+                                referenceSymbols
+                            } else {
+                                it.referenceCurrencySymbols
+                            },
                             currencyStatusText = buildCurrencyStatusText(
                                 isRefreshing = false,
                                 isOffline = true
@@ -207,6 +227,7 @@ class ConverterViewModel @Inject constructor(
                     toUnit = syncedTo,
                     isRefreshingCurrency = isRefreshing,
                     isCurrencyOffline = isOffline,
+                    isUsingDefaultFallbackRates = false,
                     currencyStatusText = statusText,
                     referenceCurrencySymbols = fallbackSymbols
                 )
@@ -214,6 +235,7 @@ class ConverterViewModel @Inject constructor(
                 current.copy(
                     isRefreshingCurrency = isRefreshing,
                     isCurrencyOffline = isOffline,
+                    isUsingDefaultFallbackRates = false,
                     currencyStatusText = statusText
                 )
             }
@@ -277,7 +299,17 @@ class ConverterViewModel @Inject constructor(
         val current = _state.value
         val value = current.fromValue.toDoubleOrNull()
         if (value == null) {
-            _state.update { it.copy(toValue = "", allUnitPreviews = emptyList()) }
+            _state.update { it.copy(toValue = "", allUnitPreviews = emptyList(), inputError = null) }
+            return
+        }
+        if (current.fromUnit.isTemperature && convertUseCase.isBelowAbsoluteZero(value, current.fromUnit)) {
+            _state.update {
+                it.copy(
+                    toValue = "",
+                    allUnitPreviews = emptyList(),
+                    inputError = UiText.StringResource(R.string.converter_error_below_absolute_zero)
+                )
+            }
             return
         }
         val fixedDecimals = if (current.selectedCategory == ConversionCategory.Currency) 2 else null
@@ -290,6 +322,6 @@ class ConverterViewModel @Inject constructor(
                     formattedValue = convertUseCase(value, current.fromUnit, target, fixedDecimals, currentLocale)
                 )
             }
-        _state.update { it.copy(toValue = result, allUnitPreviews = previews) }
+        _state.update { it.copy(toValue = result, allUnitPreviews = previews, inputError = null) }
     }
 }

@@ -607,6 +607,94 @@ class CalculateLoanUseCaseTest {
     }
 
     @Test
+    fun semimonthlyDueDatesFollow15thAndMonthEndCalendarRuleWithoutDrift() {
+        fun utcYmd(millis: Long): Triple<Int, Int, Int> =
+            GregorianCalendar(CalculateLoanUseCase.UTC_TIME_ZONE).apply { timeInMillis = millis }.let {
+                Triple(it.get(Calendar.YEAR), it.get(Calendar.MONTH), it.get(Calendar.DAY_OF_MONTH))
+            }
+
+        // Issued on 2024-01-15 (leap year): 1st due Jan 31, 2nd Feb 15, 3rd Feb 29, 4th Mar 15, 5th Mar 31, 6th Apr 15, 7th Apr 30 ... 24th Jan 15, 2025
+        val leapFrom15th = useCase(
+            LoanRequest(
+                amount = 12_000.0,
+                annualRate = 12.0,
+                termValue = 24,
+                termUnit = LoanTermUnit.PERIODS,
+                paymentFrequency = PaymentFrequency.SEMIMONTHLY,
+                issuedAtMillis = CalculateLoanUseCase.civilDateUtcMillis(2024, Calendar.JANUARY, 15)
+            )
+        )
+        val datesLeap = leapFrom15th.schedule.map { utcYmd(it.dueDateMillis!!) }
+        assertEquals(
+            listOf(
+                Triple(2024, Calendar.JANUARY, 31),
+                Triple(2024, Calendar.FEBRUARY, 15),
+                Triple(2024, Calendar.FEBRUARY, 29),
+                Triple(2024, Calendar.MARCH, 15),
+                Triple(2024, Calendar.MARCH, 31),
+                Triple(2024, Calendar.APRIL, 15),
+                Triple(2024, Calendar.APRIL, 30)
+            ),
+            datesLeap.take(7)
+        )
+        assertEquals(Triple(2025, Calendar.JANUARY, 15), datesLeap.last())
+
+        // Issued on 2025-01-31 (non-leap year): 1st due Feb 15, 2nd Feb 28, 3rd Mar 15, 4th Mar 31 ... 24th Jan 31, 2026
+        val nonLeapFromMonthEnd = useCase(
+            LoanRequest(
+                amount = 12_000.0,
+                annualRate = 12.0,
+                termValue = 24,
+                termUnit = LoanTermUnit.PERIODS,
+                paymentFrequency = PaymentFrequency.SEMIMONTHLY,
+                issuedAtMillis = CalculateLoanUseCase.civilDateUtcMillis(2025, Calendar.JANUARY, 31)
+            )
+        )
+        val datesNonLeap = nonLeapFromMonthEnd.schedule.map { utcYmd(it.dueDateMillis!!) }
+        assertEquals(
+            listOf(
+                Triple(2025, Calendar.FEBRUARY, 15),
+                Triple(2025, Calendar.FEBRUARY, 28),
+                Triple(2025, Calendar.MARCH, 15),
+                Triple(2025, Calendar.MARCH, 31)
+            ),
+            datesNonLeap.take(4)
+        )
+        assertEquals(Triple(2026, Calendar.JANUARY, 31), datesNonLeap.last())
+
+        // Issued mid-half-month (2025-01-10 -> Jan 15, Jan 31; 2025-01-20 -> Jan 31, Feb 15)
+        val fromJan10 = useCase(
+            LoanRequest(
+                amount = 5_000.0,
+                annualRate = 10.0,
+                termValue = 2,
+                termUnit = LoanTermUnit.PERIODS,
+                paymentFrequency = PaymentFrequency.SEMIMONTHLY,
+                issuedAtMillis = CalculateLoanUseCase.civilDateUtcMillis(2025, Calendar.JANUARY, 10)
+            )
+        )
+        assertEquals(
+            listOf(Triple(2025, Calendar.JANUARY, 15), Triple(2025, Calendar.JANUARY, 31)),
+            fromJan10.schedule.map { utcYmd(it.dueDateMillis!!) }
+        )
+
+        val fromJan20 = useCase(
+            LoanRequest(
+                amount = 5_000.0,
+                annualRate = 10.0,
+                termValue = 2,
+                termUnit = LoanTermUnit.PERIODS,
+                paymentFrequency = PaymentFrequency.SEMIMONTHLY,
+                issuedAtMillis = CalculateLoanUseCase.civilDateUtcMillis(2025, Calendar.JANUARY, 20)
+            )
+        )
+        assertEquals(
+            listOf(Triple(2025, Calendar.JANUARY, 31), Triple(2025, Calendar.FEBRUARY, 15)),
+            fromJan20.schedule.map { utcYmd(it.dueDateMillis!!) }
+        )
+    }
+
+    @Test
     fun dueDateCalculationAndShortDateFormattingAreCompletelyInvariantAcrossTimeZones() {
         val originalTz = TimeZone.getDefault()
         val timeZones = listOf("UTC", "America/Managua", "America/New_York", "Asia/Tokyo")

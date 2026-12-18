@@ -1,5 +1,7 @@
 package com.calcsuits.features.finance.ui.viewmodel
 
+import com.calcsuits.R
+import com.calcsuits.domain.model.UiText
 import com.calcsuits.domain.model.finance.AmortizationSystem
 import com.calcsuits.domain.model.finance.FinanceCurrencies
 import com.calcsuits.domain.model.finance.LoanTermUnit
@@ -497,5 +499,49 @@ class FinanceViewModelTest {
         assertEquals("1500.50", viewModel.state.value.amount)
         viewModel.onInterestRateChange("12,5")
         assertEquals("12.5", viewModel.state.value.interestRate)
+    }
+
+    @Test
+    fun loanCalculationFailureAndInvalidInputsExposeLocalizedErrorMessage() {
+        // 1. Calculation exception (financed principal rounds to 0.00 in USD cents -> CalculateLoanUseCase throws)
+        viewModel.onAmountChange("100")
+        viewModel.onDownPaymentChange("99.999")
+        assertNull(viewModel.state.value.loanResult)
+        assertEquals(
+            UiText.StringResource(R.string.finance_loan_error_calculation_failed),
+            viewModel.state.value.loanError
+        )
+
+        // 2. Invalid rate (> 1000%) exposes explicit rate error
+        viewModel.onDownPaymentChange("")
+        viewModel.onInterestRateChange("1500")
+        assertNull(viewModel.state.value.loanResult)
+        assertEquals(
+            UiText.StringResource(R.string.finance_loan_error_invalid_rate),
+            viewModel.state.value.loanError
+        )
+
+        // 3. Invalid term (0 years) exposes explicit term error
+        viewModel.onInterestRateChange("12")
+        viewModel.onYearsChange("0")
+        assertNull(viewModel.state.value.loanResult)
+        assertEquals(
+            UiText.StringResource(R.string.finance_loan_error_invalid_term_years, FinanceViewModel.MAX_LOAN_YEARS),
+            viewModel.state.value.loanError
+        )
+
+        // 4. Blank amount exposes incomplete fields error
+        viewModel.onYearsChange("3")
+        viewModel.onAmountChange("")
+        assertNull(viewModel.state.value.loanResult)
+        assertEquals(
+            UiText.StringResource(R.string.finance_loan_error_incomplete_fields),
+            viewModel.state.value.loanError
+        )
+
+        // 5. Restoring valid inputs clears loanError and produces a result
+        viewModel.onAmountChange("10000")
+        assertNotNull(viewModel.state.value.loanResult)
+        assertNull(viewModel.state.value.loanError)
     }
 }

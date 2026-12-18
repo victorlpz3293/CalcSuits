@@ -1,6 +1,13 @@
 package com.calcsuits.domain.usecase.programmer
 
+import java.math.BigInteger
 import javax.inject.Inject
+
+sealed interface DecodeWithinWidthResult {
+    data class Success(val normalizedValue: Long) : DecodeWithinWidthResult
+    data object Overflow : DecodeWithinWidthResult
+    data object Invalid : DecodeWithinWidthResult
+}
 
 class ConvertBaseUseCase @Inject constructor() {
 
@@ -21,6 +28,37 @@ class ConvertBaseUseCase @Inject constructor() {
             }
         }
     }
+
+    /**
+     * Decodes [value] in [fromBase] and verifies it fits within [wordSize] bits without silent wraparound:
+     * - Base 10 (DEC): signed two's complement range `[-2^(w-1), 2^(w-1) - 1]`.
+     * - Bases 2/8/16 (BIN/OCT/HEX): unsigned bit-pattern range `[0, 2^w - 1]`.
+     */
+    fun decodeWithinWordSize(value: String, fromBase: Int, wordSize: Int): DecodeWithinWidthResult {
+        val cleaned = value.trim().replace(" ", "")
+        if (cleaned.isEmpty()) return DecodeWithinWidthResult.Success(0L)
+        val parsed = try {
+            BigInteger(cleaned, fromBase)
+        } catch (_: NumberFormatException) {
+            return DecodeWithinWidthResult.Invalid
+        }
+        val fits = if (fromBase == 10) {
+            val min = BigInteger.ONE.shiftLeft(wordSize - 1).negate()
+            val max = BigInteger.ONE.shiftLeft(wordSize - 1).subtract(BigInteger.ONE)
+            parsed >= min && parsed <= max
+        } else {
+            val max = BigInteger.ONE.shiftLeft(wordSize).subtract(BigInteger.ONE)
+            parsed >= BigInteger.ZERO && parsed <= max
+        }
+        if (!fits) return DecodeWithinWidthResult.Overflow
+        return DecodeWithinWidthResult.Success(normalizeSigned(parsed.toLong(), wordSize))
+    }
+
+    fun signedMin(wordSize: Int): Long =
+        if (wordSize == 64) Long.MIN_VALUE else -(1L shl (wordSize - 1))
+
+    fun signedMax(wordSize: Int): Long =
+        if (wordSize == 64) Long.MAX_VALUE else (1L shl (wordSize - 1)) - 1L
 
     fun encodeUnsigned(value: Long, toBase: Int, wordSize: Int): String {
         val masked = if (wordSize == 64) value else value and maskFor(wordSize)

@@ -4,8 +4,11 @@ import com.calcsuits.domain.model.converter.ConversionCategory
 import com.calcsuits.domain.model.converter.ConversionUnit
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import kotlin.math.abs
 
 class ConvertUnitsUseCaseTest {
 
@@ -21,11 +24,13 @@ class ConvertUnitsUseCaseTest {
         val km = unitOf(ConversionCategory.Length, "km")
         val mi = unitOf(ConversionCategory.Length, "mi")
 
-        val miles = useCase(10.0, km, mi, locale = Locale.US).toDouble()
-        assertEquals(6.213712, miles, 1e-5)
+        val milesFormatted = useCase(10.0, km, mi, locale = Locale.US)
+        assertEquals("6.213712", milesFormatted)
+        assertRelativeEquals(6.213712, milesFormatted.toDouble())
 
-        val backToKm = useCase(miles, mi, km, locale = Locale.US).toDouble()
-        assertEquals(10.0, backToKm, 1e-4)
+        val backToKm = useCase(milesFormatted.toDouble(), mi, km, locale = Locale.US)
+        assertEquals("10", backToKm)
+        assertRelativeEquals(10.0, backToKm.toDouble())
     }
 
     @Test
@@ -33,11 +38,13 @@ class ConvertUnitsUseCaseTest {
         val kg = unitOf(ConversionCategory.Mass, "kg")
         val lb = unitOf(ConversionCategory.Mass, "lb")
 
-        val pounds = useCase(5.0, kg, lb, locale = Locale.US).toDouble()
-        assertEquals(11.023113, pounds, 1e-5)
+        val poundsFormatted = useCase(5.0, kg, lb, locale = Locale.US)
+        assertEquals("11.02311", poundsFormatted)
+        assertRelativeEquals(11.02311, poundsFormatted.toDouble())
 
-        val backToKg = useCase(pounds, lb, kg, locale = Locale.US).toDouble()
-        assertEquals(5.0, backToKg, 1e-4)
+        val backToKg = useCase(poundsFormatted.toDouble(), lb, kg, locale = Locale.US)
+        assertEquals("4.999999", backToKg)
+        assertRelativeEquals(4.999999, backToKg.toDouble())
     }
 
     @Test
@@ -46,18 +53,18 @@ class ConvertUnitsUseCaseTest {
         val f = unitOf(ConversionCategory.Temperature, "°F")
         val k = unitOf(ConversionCategory.Temperature, "K")
 
-        assertEquals(32.0, useCase(0.0, c, f, locale = Locale.US).toDouble(), 1e-6)
-        assertEquals(212.0, useCase(100.0, c, f, locale = Locale.US).toDouble(), 1e-6)
-        assertEquals(-40.0, useCase(-40.0, c, f, locale = Locale.US).toDouble(), 1e-6)
-        assertEquals(273.15, useCase(0.0, c, k, locale = Locale.US).toDouble(), 1e-6)
+        assertEquals("32", useCase(0.0, c, f, locale = Locale.US))
+        assertEquals("212", useCase(100.0, c, f, locale = Locale.US))
+        assertEquals("-40", useCase(-40.0, c, f, locale = Locale.US))
+        assertEquals("273.15", useCase(0.0, c, k, locale = Locale.US))
 
-        val fVal = useCase(37.0, c, f, locale = Locale.US).toDouble()
-        assertEquals(98.6, fVal, 1e-6)
-        assertEquals(37.0, useCase(fVal, f, c, locale = Locale.US).toDouble(), 1e-5)
+        val fFormatted = useCase(37.0, c, f, locale = Locale.US)
+        assertEquals("98.6", fFormatted)
+        assertEquals("37", useCase(fFormatted.toDouble(), f, c, locale = Locale.US))
 
-        val kVal = useCase(fVal, f, k, locale = Locale.US).toDouble()
-        assertEquals(310.15, kVal, 1e-5)
-        assertEquals(37.0, useCase(kVal, k, c, locale = Locale.US).toDouble(), 1e-5)
+        val kFormatted = useCase(fFormatted.toDouble(), f, k, locale = Locale.US)
+        assertEquals("310.15", kFormatted)
+        assertEquals("37", useCase(kFormatted.toDouble(), k, c, locale = Locale.US))
     }
 
     @Test
@@ -65,11 +72,11 @@ class ConvertUnitsUseCaseTest {
         val ha = unitOf(ConversionCategory.Area, "ha")
         val m2 = unitOf(ConversionCategory.Area, "m²")
 
-        val sqMeters = useCase(2.5, ha, m2, locale = Locale.US).toDouble()
-        assertEquals(25_000.0, sqMeters, 1e-6)
+        val sqMeters = useCase(2.5, ha, m2, locale = Locale.US)
+        assertEquals("25000", sqMeters)
 
-        val backToHa = useCase(sqMeters, m2, ha, locale = Locale.US).toDouble()
-        assertEquals(2.5, backToHa, 1e-6)
+        val backToHa = useCase(sqMeters.toDouble(), m2, ha, locale = Locale.US)
+        assertEquals("2.5", backToHa)
     }
 
     @Test
@@ -77,11 +84,12 @@ class ConvertUnitsUseCaseTest {
         val gal = unitOf(ConversionCategory.Volume, "gal")
         val liter = unitOf(ConversionCategory.Volume, "L")
 
-        val liters = useCase(1.0, gal, liter, locale = Locale.US).toDouble()
-        assertEquals(3.785412, liters, 1e-5)
+        val litersFormatted = useCase(1.0, gal, liter, locale = Locale.US)
+        assertEquals("3.785412", litersFormatted)
+        assertRelativeEquals(3.785412, litersFormatted.toDouble())
 
-        val backToGal = useCase(liters, liter, gal, locale = Locale.US).toDouble()
-        assertEquals(1.0, backToGal, 1e-4)
+        val backToGal = useCase(litersFormatted.toDouble(), liter, gal, locale = Locale.US)
+        assertEquals("1", backToGal)
     }
 
     @Test
@@ -89,23 +97,32 @@ class ConvertUnitsUseCaseTest {
         val ms = unitOf(ConversionCategory.Speed, "m/s")
         val kmh = unitOf(ConversionCategory.Speed, "km/h")
 
-        val kmPerHour = useCase(10.0, ms, kmh, locale = Locale.US).toDouble()
-        assertEquals(36.0, kmPerHour, 1e-6)
+        val kmPerHour = useCase(10.0, ms, kmh, locale = Locale.US)
+        assertEquals("36", kmPerHour)
 
-        val backToMs = useCase(kmPerHour, kmh, ms, locale = Locale.US).toDouble()
-        assertEquals(10.0, backToMs, 1e-5)
+        val backToMs = useCase(kmPerHour.toDouble(), kmh, ms, locale = Locale.US)
+        assertEquals("10", backToMs)
     }
 
     @Test
-    fun dataGigabytesToMegabytesAndRoundTrip() {
-        val gb = unitOf(ConversionCategory.Data, "GB")
+    fun dataDistinguishesDecimalSiAndBinaryIecUnitsAccurately() {
+        val b = unitOf(ConversionCategory.Data, "B")
+        val kb = unitOf(ConversionCategory.Data, "KB")
+        val kib = unitOf(ConversionCategory.Data, "KiB")
         val mb = unitOf(ConversionCategory.Data, "MB")
+        val mib = unitOf(ConversionCategory.Data, "MiB")
+        val gb = unitOf(ConversionCategory.Data, "GB")
+        val gib = unitOf(ConversionCategory.Data, "GiB")
 
-        val megabytes = useCase(2.0, gb, mb, locale = Locale.US).toDouble()
-        assertEquals(2048.0, megabytes, 1e-6)
+        // SI decimal (base 1000)
+        assertEquals("1000", useCase(1.0, kb, b, locale = Locale.US))
+        assertEquals("2000", useCase(2.0, gb, mb, locale = Locale.US))
+        assertEquals("2", useCase(2000.0, mb, gb, locale = Locale.US))
 
-        val backToGb = useCase(megabytes, mb, gb, locale = Locale.US).toDouble()
-        assertEquals(2.0, backToGb, 1e-6)
+        // IEC binary (base 1024)
+        assertEquals("1024", useCase(1.0, kib, b, locale = Locale.US))
+        assertEquals("2048", useCase(2.0, gib, mib, locale = Locale.US))
+        assertEquals("2", useCase(2048.0, mib, gib, locale = Locale.US))
     }
 
     @Test
@@ -115,13 +132,13 @@ class ConvertUnitsUseCaseTest {
         val hour = unitOf(ConversionCategory.Time, "h")
         val sec = unitOf(ConversionCategory.Time, "s")
 
-        val days = useCase(3.0, wk, day, locale = Locale.US).toDouble()
-        assertEquals(21.0, days, 1e-6)
-        assertEquals(3.0, useCase(days, day, wk, locale = Locale.US).toDouble(), 1e-6)
+        val days = useCase(3.0, wk, day, locale = Locale.US)
+        assertEquals("21", days)
+        assertEquals("3", useCase(days.toDouble(), day, wk, locale = Locale.US))
 
-        val seconds = useCase(2.0, hour, sec, locale = Locale.US).toDouble()
-        assertEquals(7200.0, seconds, 1e-6)
-        assertEquals(2.0, useCase(seconds, sec, hour, locale = Locale.US).toDouble(), 1e-6)
+        val seconds = useCase(2.0, hour, sec, locale = Locale.US)
+        assertEquals("7200", seconds)
+        assertEquals("2", useCase(seconds.toDouble(), sec, hour, locale = Locale.US))
     }
 
     @Test
@@ -129,6 +146,7 @@ class ConvertUnitsUseCaseTest {
         val usd = unitOf(ConversionCategory.Currency, "USD")
         val eur = unitOf(ConversionCategory.Currency, "EUR")
         val nio = unitOf(ConversionCategory.Currency, "NIO")
+        val mxn = unitOf(ConversionCategory.Currency, "MXN")
 
         val eurFormatted = useCase(100.0, usd, eur, fixedDecimals = 2, locale = Locale.US)
         assertEquals("92.00", eurFormatted)
@@ -137,7 +155,10 @@ class ConvertUnitsUseCaseTest {
         assertEquals("100.00", backToUsd)
 
         val largeNioFormatted = useCase(1000.0, usd, nio, fixedDecimals = 2, locale = Locale.US)
-        assertEquals("36,620.00", largeNioFormatted)
+        assertEquals("36,624.30", largeNioFormatted)
+
+        val mxnFormatted = useCase(100.0, usd, mxn, fixedDecimals = 2, locale = Locale.US)
+        assertEquals("1,990.00", mxnFormatted)
     }
 
     @Test
@@ -168,9 +189,30 @@ class ConvertUnitsUseCaseTest {
         val f = unitOf(ConversionCategory.Temperature, "°F")
         val k = unitOf(ConversionCategory.Temperature, "K")
 
-        assertEquals(-273.15, useCase(0.0, k, c, locale = Locale.US).toDouble(), 1e-6)
-        assertEquals(-459.67, useCase(0.0, k, f, locale = Locale.US).toDouble(), 1e-2)
-        assertEquals(0.0, useCase(-459.67, f, k, locale = Locale.US).toDouble(), 1e-2)
+        assertEquals("-273.15", useCase(0.0, k, c, locale = Locale.US))
+        assertEquals("-459.67", useCase(0.0, k, f, locale = Locale.US))
+        assertEquals("0", useCase(-459.67, f, k, locale = Locale.US))
+        assertEquals("0", useCase(-273.15, c, k, locale = Locale.US))
+    }
+
+    @Test
+    fun temperatureRejectsValuesBelowAbsoluteZero() {
+        val c = unitOf(ConversionCategory.Temperature, "°C")
+        val f = unitOf(ConversionCategory.Temperature, "°F")
+        val k = unitOf(ConversionCategory.Temperature, "K")
+
+        assertFalse(useCase.isBelowAbsoluteZero(-273.15, c))
+        assertFalse(useCase.isBelowAbsoluteZero(-459.67, f))
+        assertFalse(useCase.isBelowAbsoluteZero(0.0, k))
+
+        assertTrue(useCase.isBelowAbsoluteZero(-273.16, c))
+        assertTrue(useCase.isBelowAbsoluteZero(-459.68, f))
+        assertTrue(useCase.isBelowAbsoluteZero(-0.01, k))
+
+        assertEquals("", useCase(-273.16, c, k, locale = Locale.US))
+        assertEquals("", useCase(-459.68, f, c, locale = Locale.US))
+        assertEquals("", useCase(-0.01, k, c, locale = Locale.US))
+        assertEquals("", useCase(-300.0, c, c, locale = Locale.US))
     }
 
     @Test
@@ -206,6 +248,11 @@ class ConvertUnitsUseCaseTest {
         val oz = unitOf(ConversionCategory.Mass, "oz")
         val g = unitOf(ConversionCategory.Mass, "g")
         assertEquals("28.34952", useCase(1.0, oz, g, locale = Locale.US))
+    }
+
+    private fun assertRelativeEquals(expected: Double, actual: Double, relTol: Double = 1e-9) {
+        val delta = maxOf(1e-12, abs(expected) * relTol)
+        assertEquals(expected, actual, delta)
     }
 
     private fun unitOf(category: ConversionCategory, symbol: String): ConversionUnit =

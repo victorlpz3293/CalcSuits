@@ -208,10 +208,12 @@
     <string name="converter_rates_updated">Actualizado: %1$s</string>
     <string name="converter_rates_offline_cached">Sin conexión · tasas del %1$s</string>
     <string name="converter_rates_offline_reference">Sin conexión · tasas de referencia</string>
+    <string name="converter_rates_offline_default_warning">Sin conexión y sin tasas guardadas: se usan tasas de referencia por defecto (aproximadas).</string>
     <string name="converter_rates_updating">Actualizando tasas…</string>
     <string name="converter_rate_reference_tag">referencia</string>
     <string name="cd_converter_refresh_rates">Actualizar tasas de cambio</string>
     <string name="converter_rates_attribution">Tasas por %1$s</string>
+    <string name="converter_error_below_absolute_zero">La temperatura no puede ser inferior al cero absoluto (−273.15 °C / −459.67 °F / 0 K).</string>
 
     <string name="unit_meters">Metros</string>
     <string name="unit_kilometers">Kilómetros</string>
@@ -253,9 +255,13 @@
 
     <string name="unit_bytes">Bytes</string>
     <string name="unit_kilobytes">Kilobytes</string>
+    <string name="unit_kibibytes">Kibibytes</string>
     <string name="unit_megabytes">Megabytes</string>
+    <string name="unit_mebibytes">Mebibytes</string>
     <string name="unit_gigabytes">Gigabytes</string>
+    <string name="unit_gibibytes">Gibibytes</string>
     <string name="unit_terabytes">Terabytes</string>
+    <string name="unit_tebibytes">Tebibytes</string>
 
     <string name="unit_seconds">Segundos</string>
     <string name="unit_milliseconds">Milisegundos</string>
@@ -355,6 +361,12 @@
     <string name="finance_loan_down_payment_optional">Prima (opcional)</string>
     <string name="finance_loan_down_payment_short">Prima</string>
     <string name="finance_loan_down_payment_error">La prima debe ser menor que el capital del préstamo.</string>
+    <string name="finance_loan_error_incomplete_fields">Ingresa el capital, la tasa anual y el plazo para calcular el préstamo.</string>
+    <string name="finance_loan_error_invalid_amount">El capital del préstamo debe ser mayor que 0.</string>
+    <string name="finance_loan_error_invalid_rate">La tasa anual debe estar entre 0 % y 1,000 %.</string>
+    <string name="finance_loan_error_invalid_term_years">El plazo debe estar entre 1 y %1$d años.</string>
+    <string name="finance_loan_error_invalid_term_periods">El plazo debe estar entre 1 y %1$d cuotas.</string>
+    <string name="finance_loan_error_calculation_failed">No se pudo calcular el préstamo con estos valores. Revisa el capital, la tasa y el plazo.</string>
     <string name="finance_loan_requested_amount">Capital solicitado</string>
     <string name="finance_loan_financed_principal">Capital financiado</string>
     <string name="finance_loan_financed_principal_inline">Capital financiado: %1$s</string>
@@ -590,7 +602,7 @@
     <string name="eng_error_current_zero">La corriente no puede ser 0 A</string>
     <string name="eng_error_voltage_zero">El voltaje no puede ser 0 V</string>
     <string name="eng_error_insufficient_data">Datos insuficientes</string>
-    <string name="eng_error_resistors_positive">Las resistencias deben ser positivas</string>
+    <string name="eng_error_resistors_positive">Las resistencias no pueden ser negativas</string>
     <string name="eng_error_resistor_sum_zero">R1 + R2 debe ser mayor que 0 Ω</string>
     <string name="eng_error_invalid_ipv4">IPv4 o máscara inválida (ej. 192.168.1.10 y /24)</string>
 
@@ -603,6 +615,8 @@
     <string name="prog_bit_matrix_count">%1$d bits</string>
     <string name="prog_bit_byte_range">Byte %1$d · bits %2$d–%3$d</string>
     <string name="prog_last_op_toggle_bit">Invertir bit #%1$d</string>
+    <string name="prog_overflow_warning_signed">Desbordamiento (%1$d bits): rango permitido %2$s a %3$s</string>
+    <string name="prog_overflow_warning_unsigned">Desbordamiento: el valor no cabe en %1$d bits</string>
 
     <!-- Settings -->
     <string name="theme_system">Sistema</string>

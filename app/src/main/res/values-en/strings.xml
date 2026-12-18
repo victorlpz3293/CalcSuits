@@ -208,10 +208,12 @@
     <string name="converter_rates_updated">Updated: %1$s</string>
     <string name="converter_rates_offline_cached">Offline · rates from %1$s</string>
     <string name="converter_rates_offline_reference">Offline · reference rates</string>
+    <string name="converter_rates_offline_default_warning">Offline without saved rates: using approximate default reference rates.</string>
     <string name="converter_rates_updating">Updating rates…</string>
     <string name="converter_rate_reference_tag">reference</string>
     <string name="cd_converter_refresh_rates">Refresh exchange rates</string>
     <string name="converter_rates_attribution">Rates by %1$s</string>
+    <string name="converter_error_below_absolute_zero">Temperature cannot be below absolute zero (−273.15 °C / −459.67 °F / 0 K).</string>
 
     <string name="unit_meters">Meters</string>
     <string name="unit_kilometers">Kilometers</string>
@@ -253,9 +255,13 @@
 
     <string name="unit_bytes">Bytes</string>
     <string name="unit_kilobytes">Kilobytes</string>
+    <string name="unit_kibibytes">Kibibytes</string>
     <string name="unit_megabytes">Megabytes</string>
+    <string name="unit_mebibytes">Mebibytes</string>
     <string name="unit_gigabytes">Gigabytes</string>
+    <string name="unit_gibibytes">Gibibytes</string>
     <string name="unit_terabytes">Terabytes</string>
+    <string name="unit_tebibytes">Tebibytes</string>
 
     <string name="unit_seconds">Seconds</string>
     <string name="unit_milliseconds">Milliseconds</string>
@@ -355,6 +361,12 @@
     <string name="finance_loan_down_payment_optional">Down payment (optional)</string>
     <string name="finance_loan_down_payment_short">Down payment</string>
     <string name="finance_loan_down_payment_error">Down payment must be less than the loan amount.</string>
+    <string name="finance_loan_error_incomplete_fields">Enter the loan amount, annual interest rate, and term to calculate.</string>
+    <string name="finance_loan_error_invalid_amount">Loan amount must be greater than 0.</string>
+    <string name="finance_loan_error_invalid_rate">Annual interest rate must be between 0% and 1,000%.</string>
+    <string name="finance_loan_error_invalid_term_years">Loan term must be between 1 and %1$d years.</string>
+    <string name="finance_loan_error_invalid_term_periods">Loan term must be between 1 and %1$d installments.</string>
+    <string name="finance_loan_error_calculation_failed">Unable to calculate the loan with these values. Check the amount, rate, and term.</string>
     <string name="finance_loan_requested_amount">Requested amount</string>
     <string name="finance_loan_financed_principal">Financed principal</string>
     <string name="finance_loan_financed_principal_inline">Financed principal: %1$s</string>
@@ -603,6 +615,8 @@
     <string name="prog_bit_matrix_count">%1$d bits</string>
     <string name="prog_bit_byte_range">Byte %1$d · bits %2$d–%3$d</string>
     <string name="prog_last_op_toggle_bit">Toggle bit #%1$d</string>
+    <string name="prog_overflow_warning_signed">Overflow (%1$d-bit): allowed range %2$s to %3$s</string>
+    <string name="prog_overflow_warning_unsigned">Overflow: value does not fit in %1$d bits</string>
 
     <!-- Settings -->
     <string name="theme_system">System</string>

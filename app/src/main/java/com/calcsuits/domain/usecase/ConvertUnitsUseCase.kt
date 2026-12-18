@@ -13,6 +13,16 @@ class ConvertUnitsUseCase @Inject constructor() {
 
     private val mathContext = MathContext(12, RoundingMode.HALF_UP)
 
+    fun isBelowAbsoluteZero(value: Double, unit: ConversionUnit): Boolean {
+        if (!unit.isTemperature || !value.isFinite()) return false
+        return when (unit.symbol) {
+            "°C" -> value < ABSOLUTE_ZERO_CELSIUS - ABSOLUTE_ZERO_EPSILON
+            "°F" -> value < ABSOLUTE_ZERO_FAHRENHEIT - ABSOLUTE_ZERO_EPSILON
+            "K" -> value < -ABSOLUTE_ZERO_EPSILON
+            else -> false
+        }
+    }
+
     operator fun invoke(
         value: Double,
         from: ConversionUnit,
@@ -20,6 +30,7 @@ class ConvertUnitsUseCase @Inject constructor() {
         fixedDecimals: Int? = null,
         locale: Locale = Locale.getDefault()
     ): String {
+        if (from.isTemperature && isBelowAbsoluteZero(value, from)) return ""
         if (from.symbol == to.symbol) return formatDouble(value, fixedDecimals, locale, IDENTITY_SIGNIFICANT_DIGITS)
 
         if (from.isTemperature && to.isTemperature) {
@@ -99,5 +110,9 @@ class ConvertUnitsUseCase @Inject constructor() {
 
         /** Si la unidad origen y destino coinciden, se respeta el valor escrito por el usuario. */
         const val IDENTITY_SIGNIFICANT_DIGITS = 15
+
+        const val ABSOLUTE_ZERO_CELSIUS = -273.15
+        const val ABSOLUTE_ZERO_FAHRENHEIT = -459.67
+        const val ABSOLUTE_ZERO_EPSILON = 1e-9
     }
 }

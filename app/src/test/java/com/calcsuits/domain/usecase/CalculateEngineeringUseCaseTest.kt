@@ -32,21 +32,21 @@ class CalculateEngineeringUseCaseTest {
     fun ohmsLawSolvesVoltageCurrentAndResistanceInAllThreeDirections() {
         val solveV = useCase.calculateOhmsLaw(v = null, i = 2.0, r = 6.0)
         assertNull(solveV.error)
-        assertEquals(12.0, extractNumeric(solveV.headline, "V = ", " V"), 1e-4)
+        assertEquals(12.0, extractNumeric(solveV.headline, "V = ", " V"), 12.0 * 1e-9)
         assertEquals(UiText.DynamicString("V = I × R"), detailValue(solveV, R.string.eng_detail_formula))
-        assertEquals(24.0, extractNumeric(detailValue(solveV, R.string.eng_detail_power), "", " W"), 1e-4)
+        assertEquals(24.0, extractNumeric(detailValue(solveV, R.string.eng_detail_power), "", " W"), 24.0 * 1e-9)
 
         val solveI = useCase.calculateOhmsLaw(v = 12.0, i = null, r = 4.0)
         assertNull(solveI.error)
-        assertEquals(3.0, extractNumeric(solveI.headline, "I = ", " A"), 1e-4)
+        assertEquals(3.0, extractNumeric(solveI.headline, "I = ", " A"), 3.0 * 1e-9)
         assertEquals(UiText.DynamicString("I = V / R"), detailValue(solveI, R.string.eng_detail_formula))
-        assertEquals(36.0, extractNumeric(detailValue(solveI, R.string.eng_detail_power), "", " W"), 1e-4)
+        assertEquals(36.0, extractNumeric(detailValue(solveI, R.string.eng_detail_power), "", " W"), 36.0 * 1e-9)
 
         val solveR = useCase.calculateOhmsLaw(v = 24.0, i = 3.0, r = null)
         assertNull(solveR.error)
-        assertEquals(8.0, extractNumeric(solveR.headline, "R = ", " Ω"), 1e-4)
+        assertEquals(8.0, extractNumeric(solveR.headline, "R = ", " Ω"), 8.0 * 1e-9)
         assertEquals(UiText.DynamicString("R = V / I"), detailValue(solveR, R.string.eng_detail_formula))
-        assertEquals(72.0, extractNumeric(detailValue(solveR, R.string.eng_detail_power), "", " W"), 1e-4)
+        assertEquals(72.0, extractNumeric(detailValue(solveR, R.string.eng_detail_power), "", " W"), 72.0 * 1e-9)
     }
 
     @Test
@@ -69,18 +69,18 @@ class CalculateEngineeringUseCaseTest {
     fun electricalPowerSolvesPowerVoltageAndCurrentInAllThreeDirections() {
         val solveP = useCase.calculatePower(v = 12.0, i = 2.5, p = null)
         assertNull(solveP.error)
-        assertEquals(30.0, extractNumeric(solveP.headline, "P = ", " W"), 1e-4)
+        assertEquals(30.0, extractNumeric(solveP.headline, "P = ", " W"), 30.0 * 1e-9)
         assertEquals(UiText.DynamicString("P = V × I"), detailValue(solveP, R.string.eng_detail_formula))
-        assertEquals(4.8, extractNumeric(detailValue(solveP, R.string.eng_detail_equiv_resistance), "", " Ω"), 1e-4)
+        assertEquals(4.8, extractNumeric(detailValue(solveP, R.string.eng_detail_equiv_resistance), "", " Ω"), 4.8 * 1e-9)
 
         val solveV = useCase.calculatePower(v = null, i = 2.0, p = 100.0)
         assertNull(solveV.error)
-        assertEquals(50.0, extractNumeric(solveV.headline, "V = ", " V"), 1e-4)
+        assertEquals(50.0, extractNumeric(solveV.headline, "V = ", " V"), 50.0 * 1e-9)
         assertEquals(UiText.DynamicString("V = P / I"), detailValue(solveV, R.string.eng_detail_formula))
 
         val solveI = useCase.calculatePower(v = 20.0, i = null, p = 100.0)
         assertNull(solveI.error)
-        assertEquals(5.0, extractNumeric(solveI.headline, "I = ", " A"), 1e-4)
+        assertEquals(5.0, extractNumeric(solveI.headline, "I = ", " A"), 5.0 * 1e-9)
         assertEquals(UiText.DynamicString("I = P / V"), detailValue(solveI, R.string.eng_detail_formula))
     }
 
@@ -98,6 +98,28 @@ class CalculateEngineeringUseCaseTest {
             UiText.StringResource(R.string.eng_error_voltage_zero),
             useCase.calculatePower(v = 0.0, i = null, p = 20.0).error
         )
+    }
+
+    @Test
+    fun voltageDividerRejectsNegativeResistancesAndZeroSumWithDistinctErrors() {
+        assertEquals(
+            UiText.StringResource(R.string.eng_error_resistors_positive),
+            useCase.calculateVoltageDivider(vin = 12.0, r1 = -100.0, r2 = 200.0).error
+        )
+        assertEquals(
+            UiText.StringResource(R.string.eng_error_resistors_positive),
+            useCase.calculateVoltageDivider(vin = 12.0, r1 = 100.0, r2 = -50.0).error
+        )
+        assertEquals(
+            UiText.StringResource(R.string.eng_error_resistor_sum_zero),
+            useCase.calculateVoltageDivider(vin = 12.0, r1 = 0.0, r2 = 0.0).error
+        )
+
+        val valid = useCase.calculateVoltageDivider(vin = 12.0, r1 = 1_000.0, r2 = 3_000.0)
+        assertNull(valid.error)
+        assertEquals(UiText.DynamicString("Vout = 9 V"), valid.headline)
+        assertEquals(UiText.DynamicString("75 %"), detailValue(valid, R.string.eng_detail_vout_vin_ratio))
+        assertEquals(UiText.DynamicString("3 mA"), detailValue(valid, R.string.eng_detail_branch_current))
     }
 
     @Test

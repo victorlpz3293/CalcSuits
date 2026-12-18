@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +57,7 @@ import com.calcsuits.features.finance.ui.viewmodel.FinanceState
 import com.calcsuits.ui.components.CalcCard
 import com.calcsuits.ui.components.CalcFilterChip
 import com.calcsuits.ui.theme.JetBrainsMonoFontFamily
+import com.calcsuits.ui.util.asString
 import com.calcsuits.ui.util.formatMoney
 import com.calcsuits.ui.util.formatRatePercent
 import java.util.Locale
@@ -271,6 +273,8 @@ internal fun LoanSection(
                             }
                         }
                     }
+                } else if (state.loanError != null) {
+                    LoanErrorCard(message = state.loanError.asString())
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -413,8 +417,45 @@ internal fun LoanSection(
                             }
                         }
                     }
+                } else if (state.loanError != null) {
+                    item(key = "loan_error") {
+                        LoanErrorCard(message = state.loanError.asString())
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LoanErrorCard(message: String) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.errorContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("loan_error_card")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ErrorOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }

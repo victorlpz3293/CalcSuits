@@ -8,6 +8,7 @@ import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.ViewModel
 import com.calcsuits.R
+import com.calcsuits.domain.model.UiText
 import com.calcsuits.domain.model.finance.AmortizationSystem
 import com.calcsuits.domain.model.finance.FinanceCurrencies
 import com.calcsuits.domain.model.finance.FinanceCurrency
@@ -95,6 +96,7 @@ data class FinanceState(
     val interestRate: String = "12",
     val years: String = "3",
     val loanResult: LoanResult? = null,
+    val loanError: UiText? = null,
     val principal: String = "5000",
     val annualRate: String = "8",
     val termYears: String = "5",
@@ -211,65 +213,125 @@ class FinanceViewModel @Inject constructor(
 
     private fun calculateLoan() {
         val s = _state.value
-        val amount = s.amount.toDoubleOrNull()
-        val downPayment = if (s.downPayment.isBlank()) 0.0 else s.downPayment.toDoubleOrNull()
-        val rate = s.interestRate.toDoubleOrNull()
-        val term = s.years.toIntOrNull()
-
-        val validTerm = when (s.loanTermUnit) {
-            LoanTermUnit.YEARS -> term != null && term in 1..MAX_LOAN_YEARS
-            LoanTermUnit.PERIODS -> term != null && term in 1..MAX_LOAN_PERIODS
-        }
-
-        val isDownPaymentTooHigh = amount != null && amount > 0.0 && downPayment != null && downPayment >= amount
-        if (isDownPaymentTooHigh) {
+        if (s.amount.isBlank() || s.interestRate.isBlank() || s.years.isBlank()) {
             _state.update {
                 it.copy(
-                    downPaymentError = true,
-                    loanResult = null
+                    downPaymentError = false,
+                    loanResult = null,
+                    loanError = UiText.StringResource(R.string.finance_loan_error_incomplete_fields)
                 )
             }
             return
         }
 
-        if (amount != null && downPayment != null && rate != null && term != null &&
-            amount > 0.0 && downPayment >= 0.0 && downPayment < amount &&
-            rate >= 0.0 && rate <= MAX_ANNUAL_RATE_PERCENT && validTerm
-        ) {
-            val activeSystem = if (s.amortizationSystem in AmortizationSystem.simulatorSystems) {
-                s.amortizationSystem
-            } else {
-                AmortizationSystem.FRENCH
-            }
-            val request = LoanRequest(
-                amount = amount,
-                downPayment = downPayment,
-                annualRate = rate,
-                termValue = term,
-                termUnit = s.loanTermUnit,
-                paymentFrequency = s.paymentFrequency,
-                system = activeSystem,
-                rateConvention = s.rateConvention,
-                currency = s.selectedCurrency,
-                issuedAtMillis = CalculateLoanUseCase.todayCivilDateUtcMillis(),
-                compoundingFrequency = s.compoundingFrequency
-            )
-            val activeResult = runCatching { calculateLoanUseCase(request) }.getOrNull()
-            _state.update {
-                it.copy(
-                    amortizationSystem = activeSystem,
-                    downPaymentError = false,
-                    loanResult = activeResult
-                )
-            }
-        } else {
+        val amount = s.amount.toDoubleOrNull()
+        val downPayment = if (s.downPayment.isBlank()) 0.0 else s.downPayment.toDoubleOrNull()
+        val rate = s.interestRate.toDoubleOrNull()
+        val term = s.years.toIntOrNull()
+
+        if (amount == null || amount <= 0.0) {
             _state.update {
                 it.copy(
                     downPaymentError = false,
-                    loanResult = null
+                    loanResult = null,
+                    loanError = UiText.StringResource(R.string.finance_loan_error_invalid_amount)
                 )
             }
+            return
         }
+
+        if (downPayment == null || downPayment < 0.0) {
+            _state.update {
+                it.copy(
+                    downPaymentError = false,
+                    loanResult = null,
+                    loanError = UiText.StringResource(R.string.finance_loan_error_calculation_failed)
+                )
+            }
+            return
+        }
+
+        if (downPayment >= amount) {
+            _state.update {
+                it.copy(
+                    downPaymentError = true,
+                    loanResult = null,
+                    loanError = UiText.StringResource(R.string.finance_loan_down_payment_error)
+                )
+            }
+            return
+        }
+
+        if (rate == null || rate < 0.0 || rate > MAX_ANNUAL_RATE_PERCENT) {
+            _state.update {
+                it.copy(
+                    downPaymentError = false,
+                    loanResult = null,
+                    loanError = UiText.StringResource(R.string.finance_loan_error_invalid_rate)
+                )
+            }
+            return
+        }
+
+        val validTerm = when (s.loanTermUnit) {
+            LoanTermUnit.YEARS -> term != null && term in 1..MAX_LOAN_YEARS
+            LoanTermUnit.PERIODS -> term != null && term in 1..MAX_LOAN_PERIODS
+        }
+        if (!validTerm || term == null) {
+            val termError = if (s.loanTermUnit == LoanTermUnit.YEARS) {
+                UiText.StringResource(R.string.finance_loan_error_invalid_term_years, MAX_LOAN_YEARS)
+            } else {
+                UiText.StringResource(R.string.finance_loan_error_invalid_term_periods, MAX_LOAN_PERIODS)
+            }
+            _state.update {
+                it.copy(
+                    downPaymentError = false,
+                    loanResult = null,
+                    loanError = termError
+                )
+            }
+            return
+        }
+
+        val activeSystem = if (s.amortizationSystem in AmortizationSystem.simulatorSystems) {
+            s.amortizationSystem
+        } else {
+            AmortizationSystem.FRENCH
+        }
+        val request = LoanRequest(
+            amount = amount,
+            downPayment = downPayment,
+            annualRate = rate,
+            termValue = term,
+            termUnit = s.loanTermUnit,
+            paymentFrequency = s.paymentFrequency,
+            system = activeSystem,
+            rateConvention = s.rateConvention,
+            currency = s.selectedCurrency,
+            issuedAtMillis = CalculateLoanUseCase.todayCivilDateUtcMillis(),
+            compoundingFrequency = s.compoundingFrequency
+        )
+        runCatching { calculateLoanUseCase(request) }
+            .onSuccess { activeResult ->
+                _state.update {
+                    it.copy(
+                        amortizationSystem = activeSystem,
+                        downPaymentError = false,
+                        loanResult = activeResult,
+                        loanError = null
+                    )
+                }
+            }
+            .onFailure {
+                _state.update {
+                    it.copy(
+                        amortizationSystem = activeSystem,
+                        downPaymentError = false,
+                        loanResult = null,
+                        loanError = UiText.StringResource(R.string.finance_loan_error_calculation_failed)
+                    )
+                }
+            }
     }
 
     fun onPrincipalChange(value: String) {

@@ -660,6 +660,21 @@ class CalculateLoanUseCase @Inject constructor() {
         )
     }
 
+    /**
+     * Projects the UTC civil due date for installment [period] (1-indexed) from [issuedAtMillis].
+     *
+     * Semimonthly (`PaymentFrequency.SEMIMONTHLY`) calendar rule:
+     * - Payments fall strictly on two calendar dates per month: the **15th** and the **last day of
+     *   the month** (28, 29 in leap years, 30, or 31), avoiding the calendar drift of fixed 15-day steps.
+     * - From the issue civil date `(year, month, day)`:
+     *   - If `day < 15`: period 1 falls on the 15th of the same month, period 2 on the last day of
+     *     the same month, period 3 on the 15th of the next month, and so on.
+     *   - If `15 <= day < lastDayOfMonth`: period 1 falls on the last day of the same month,
+     *     period 2 on the 15th of the next month, and so on.
+     *   - If `day == lastDayOfMonth`: period 1 falls on the 15th of the next month, period 2 on
+     *     the last day of the next month, and so on.
+     * - Consequently, 24 semimonthly periods span exactly one full calendar year.
+     */
     private fun computeDueDateMillis(
         issuedAtMillis: Long?,
         period: Int,
@@ -675,12 +690,30 @@ class CalculateLoanUseCase @Inject constructor() {
         }
         when (frequency) {
             PaymentFrequency.MONTHLY -> calendar.add(Calendar.MONTH, period)
-            PaymentFrequency.SEMIMONTHLY -> calendar.add(Calendar.DAY_OF_YEAR, period * 15)
+            PaymentFrequency.SEMIMONTHLY -> advanceSemimonthly(calendar, period)
             PaymentFrequency.QUARTERLY -> calendar.add(Calendar.MONTH, period * 3)
             PaymentFrequency.SEMIANNUAL -> calendar.add(Calendar.MONTH, period * 6)
             PaymentFrequency.ANNUAL -> calendar.add(Calendar.YEAR, period)
         }
         return calendar.timeInMillis
+    }
+
+    private fun advanceSemimonthly(calendar: GregorianCalendar, period: Int) {
+        val currentDay = calendar.get(Calendar.DAY_OF_MONTH)
+        val lastDayOfCurrentMonth = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
+        val baseOffset = when {
+            currentDay < 15 -> 0
+            currentDay < lastDayOfCurrentMonth -> 1
+            else -> 2
+        }
+        val targetSlot = baseOffset + (period - 1)
+        val monthsToAdd = targetSlot / 2
+        val isMonthEnd = (targetSlot % 2) == 1
+
+        calendar.set(Calendar.DAY_OF_MONTH, 1)
+        calendar.add(Calendar.MONTH, monthsToAdd)
+        val targetDay = if (isMonthEnd) calendar.getActualMaximum(Calendar.DAY_OF_MONTH) else 15
+        calendar.set(Calendar.DAY_OF_MONTH, targetDay)
     }
 
     private data class InternalSchedule(

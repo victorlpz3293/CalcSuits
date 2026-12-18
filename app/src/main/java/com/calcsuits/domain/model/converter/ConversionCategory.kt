@@ -107,10 +107,14 @@ sealed class ConversionCategory(
         icon = Icons.Default.Storage,
         units = listOf(
             ConversionUnit(R.string.unit_bytes, "B", 1.0),
-            ConversionUnit(R.string.unit_kilobytes, "KB", 1024.0),
-            ConversionUnit(R.string.unit_megabytes, "MB", 1024.0 * 1024.0),
-            ConversionUnit(R.string.unit_gigabytes, "GB", 1024.0 * 1024.0 * 1024.0),
-            ConversionUnit(R.string.unit_terabytes, "TB", 1024.0 * 1024.0 * 1024.0 * 1024.0)
+            ConversionUnit(R.string.unit_kilobytes, "KB", 1_000.0),
+            ConversionUnit(R.string.unit_kibibytes, "KiB", 1024.0),
+            ConversionUnit(R.string.unit_megabytes, "MB", 1_000_000.0),
+            ConversionUnit(R.string.unit_mebibytes, "MiB", 1024.0 * 1024.0),
+            ConversionUnit(R.string.unit_gigabytes, "GB", 1_000_000_000.0),
+            ConversionUnit(R.string.unit_gibibytes, "GiB", 1024.0 * 1024.0 * 1024.0),
+            ConversionUnit(R.string.unit_terabytes, "TB", 1_000_000_000_000.0),
+            ConversionUnit(R.string.unit_tebibytes, "TiB", 1024.0 * 1024.0 * 1024.0 * 1024.0)
         )
     )
 
@@ -135,10 +139,10 @@ sealed class ConversionCategory(
         units = listOf(
             ConversionUnit(R.string.unit_usd, "USD", 1.0),
             ConversionUnit(R.string.unit_eur, "EUR", 1.0 / 0.92),
-            ConversionUnit(R.string.unit_nio, "NIO", 1.0 / 36.62),
-            ConversionUnit(R.string.unit_mxn, "MXN", 1.0 / 17.50),
-            ConversionUnit(R.string.unit_crc, "CRC", 1.0 / 512.0),
-            ConversionUnit(R.string.unit_gbp, "GBP", 1.0 / 0.79)
+            ConversionUnit(R.string.unit_nio, "NIO", 1.0 / 36.6243),
+            ConversionUnit(R.string.unit_mxn, "MXN", 1.0 / 19.90),
+            ConversionUnit(R.string.unit_crc, "CRC", 1.0 / 442.0),
+            ConversionUnit(R.string.unit_gbp, "GBP", 1.0 / 0.78)
         ),
         noteRes = R.string.cat_currency_note
     )
