@@ -25,8 +25,10 @@ import com.calcsuits.domain.usecase.toMathUiText
 import com.calcsuits.features.graph.domain.AdaptedGraphExpression
 import com.calcsuits.features.graph.domain.GraphExpressionAdapter
 import com.calcsuits.ui.util.formatDecimal
+import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
+import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
 import java.util.Locale
 import javax.inject.Inject
@@ -159,12 +161,8 @@ class LocalMathSolverUseCase @Inject constructor() {
         }
 
         return runCatching {
-            val result = evaluator.evaluate(clean).setScale(8, RoundingMode.HALF_UP).stripTrailingZeros()
-            val formatted = NumberFormat.getNumberInstance(locale).apply {
-                isGroupingUsed = false
-                minimumFractionDigits = 0
-                maximumFractionDigits = 8
-            }.format(result)
+            val evaluated = evaluator.evaluate(clean)
+            val formatted = formatSolverBigDecimal(evaluated, locale)
             val angleStep = if (useRadians) {
                 UiText.StringResource(R.string.solver_step_eval_rad)
             } else {
@@ -361,9 +359,44 @@ class LocalMathSolverUseCase @Inject constructor() {
         }
     }
 
+    private fun formatSolverBigDecimal(value: BigDecimal, locale: Locale): String {
+        if (value.compareTo(BigDecimal.ZERO) == 0) return "0"
+        val absVal = value.abs()
+        if (absVal >= SCIENTIFIC_UPPER_THRESHOLD || absVal < SCIENTIFIC_LOWER_THRESHOLD) {
+            val rounded = value.round(MathContext(SOLVER_MAX_DECIMALS + 1, RoundingMode.HALF_UP))
+            if (rounded.compareTo(BigDecimal.ZERO) == 0) return "0"
+            val exponent = rounded.precision().toLong() - rounded.scale().toLong() - 1L
+            val mantissa = BigDecimal(rounded.unscaledValue(), rounded.precision() - 1).stripTrailingZeros()
+            val decimalSeparator = DecimalFormatSymbols.getInstance(locale).decimalSeparator
+            val mantissaText = if (mantissa.compareTo(BigDecimal.ZERO) == 0) {
+                "0"
+            } else {
+                mantissa.toPlainString().replace('.', decimalSeparator)
+            }
+            val sign = if (exponent >= 0L) "+" else ""
+            return "${mantissaText}e${sign}$exponent"
+        }
+        val result = value.setScale(SOLVER_MAX_DECIMALS, RoundingMode.HALF_UP).stripTrailingZeros()
+        if (result.compareTo(BigDecimal.ZERO) == 0) return "0"
+        if (result.abs() >= SCIENTIFIC_UPPER_THRESHOLD) {
+            return formatSolverBigDecimal(result, locale)
+        }
+        return NumberFormat.getNumberInstance(locale).apply {
+            isGroupingUsed = false
+            minimumFractionDigits = 0
+            maximumFractionDigits = SOLVER_MAX_DECIMALS
+        }.format(result)
+    }
+
     private fun fmtNum(v: Double, locale: Locale): String {
         val cleaned = if (abs(v) < 1e-12) 0.0 else v
         val formatted = formatDecimal(cleaned, locale, minFraction = 0, maxFraction = 6)
         return if (formatted == "-0") "0" else formatted
+    }
+
+    private companion object {
+        const val SOLVER_MAX_DECIMALS = 8
+        val SCIENTIFIC_UPPER_THRESHOLD: BigDecimal = BigDecimal("1E14")
+        val SCIENTIFIC_LOWER_THRESHOLD: BigDecimal = BigDecimal("1E-7")
     }
 }

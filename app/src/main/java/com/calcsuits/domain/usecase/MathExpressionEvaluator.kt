@@ -19,6 +19,7 @@
 package com.calcsuits.domain.usecase
 
 import java.math.BigDecimal
+import java.math.BigInteger
 import java.math.MathContext
 import java.util.ArrayDeque
 import kotlin.math.E
@@ -33,7 +34,6 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.log10
 import kotlin.math.pow
-import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.sinh
 import kotlin.math.sqrt
@@ -81,6 +81,7 @@ class MathExpressionEvaluator(
         }
         val normalized = expression
             .replace("×", "*")
+            .replace("·", "*")
             .replace("÷", "/")
             .replace("−", "-")
             .replace("π", "pi")
@@ -297,7 +298,7 @@ class MathExpressionEvaluator(
                     if (stack.isEmpty()) {
                         throw MathEvaluationException(MathError.MissingOperand(token), "Missing operand for $token")
                     }
-                    val x = stack.removeLast().value.toDouble()
+                    val x = stack.removeLast().value
                     stack.addLast(EvalValue(evaluateFactorial(x)))
                 }
                 token in functions -> {
@@ -371,14 +372,29 @@ class MathExpressionEvaluator(
         return doubleValue.toBigDecimal(mathContext)
     }
 
-    private fun evaluateFactorial(x: Double): BigDecimal {
-        val n = x.roundToLong()
-        if (abs(x - n.toDouble()) >= 1e-9 || n !in 0L..20L) {
-            throw MathEvaluationException(MathError.FactorialRange, "Factorial requires an integer between 0 and 20")
+    private fun evaluateFactorial(value: BigDecimal): BigDecimal {
+        val stripped = value.stripTrailingZeros()
+        if (stripped.scale() > 0 || stripped < BigDecimal.ZERO || stripped > MAX_FACTORIAL_BD) {
+            throw MathEvaluationException(
+                MathError.FactorialRange,
+                "Factorial requires an integer between 0 and $MAX_FACTORIAL"
+            )
         }
-        var acc = 1L
-        for (k in 2L..n) acc *= k
-        return BigDecimal.valueOf(acc)
+        val n = stripped.intValueExact()
+        return BigDecimal(computeFactorial(n))
+    }
+
+    private fun computeFactorial(n: Int): BigInteger {
+        if (n <= 1) return BigInteger.ONE
+        return productRange(2, n)
+    }
+
+    private fun productRange(lo: Int, hi: Int): BigInteger {
+        if (lo > hi) return BigInteger.ONE
+        if (lo == hi) return BigInteger.valueOf(lo.toLong())
+        if (hi - lo == 1) return BigInteger.valueOf(lo.toLong() * hi.toLong())
+        val mid = lo + (hi - lo) / 2
+        return productRange(lo, mid).multiply(productRange(mid + 1, hi))
     }
 
     private fun evaluateFunction(fn: String, x: Double): Double {
@@ -450,8 +466,10 @@ class MathExpressionEvaluator(
     private fun String.endsValue(): Boolean =
         isNumber() || this == ")" || this == "!" || this == PERCENT_POSTFIX
 
-    private companion object {
-        const val PERCENT_POSTFIX = "%p"
-        val HUNDRED: BigDecimal = BigDecimal("100")
+    companion object {
+        const val MAX_FACTORIAL = 3248
+        private val MAX_FACTORIAL_BD: BigDecimal = BigDecimal.valueOf(MAX_FACTORIAL.toLong())
+        private const val PERCENT_POSTFIX = "%p"
+        private val HUNDRED: BigDecimal = BigDecimal("100")
     }
 }

@@ -573,7 +573,7 @@ class CalculatorViewModel @Inject constructor(
         if (boundaryChar != null && (boundaryChar.isDigit() || boundaryChar == '.')) {
             return expr
         }
-        return anchor.second.stripTrailingZeros().toPlainString() + expr.substring(anchor.first.length)
+        return anchor.second.stripTrailingZeros().toString() + expr.substring(anchor.first.length)
     }
 
     private fun isPreviewableExpression(expr: String): Boolean {

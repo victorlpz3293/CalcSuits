@@ -4,6 +4,7 @@ import com.calcsuits.domain.model.converter.ConversionUnit
 import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
+import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
 import java.util.Locale
 import javax.inject.Inject
@@ -104,9 +105,7 @@ class ConvertUnitsUseCase @Inject constructor() {
         }
         val absVal = value.abs()
         if (absVal >= BigDecimal("1E11") || (absVal > BigDecimal.ZERO && absVal < BigDecimal("1E-6"))) {
-            return "%.6E".format(locale, value.toDouble())
-                .replace(Regex("0+E"), "E")
-                .replace(Regex("[.,]E"), "E")
+            return formatScientific(value, maxDecimals = 6, locale = locale)
         }
         // Cifras significativas (no decimales fijos) para no perder precisión en magnitudes pequeñas
         // (p. ej. 1 m -> mi = 0.0006213712 y no 0.000621).
@@ -114,6 +113,21 @@ class ConvertUnitsUseCase @Inject constructor() {
         numberFormat.minimumFractionDigits = 0
         numberFormat.maximumFractionDigits = maxOf(0, rounded.scale())
         return numberFormat.format(rounded)
+    }
+
+    private fun formatScientific(value: BigDecimal, maxDecimals: Int, locale: Locale): String {
+        val rounded = value.round(MathContext(maxDecimals + 1, RoundingMode.HALF_UP))
+        if (rounded.compareTo(BigDecimal.ZERO) == 0) return "0"
+        val exponent = rounded.precision().toLong() - rounded.scale().toLong() - 1L
+        val mantissa = BigDecimal(rounded.unscaledValue(), rounded.precision() - 1).stripTrailingZeros()
+        val decimalSeparator = DecimalFormatSymbols.getInstance(locale).decimalSeparator
+        val mantissaText = if (mantissa.compareTo(BigDecimal.ZERO) == 0) {
+            "0"
+        } else {
+            mantissa.toPlainString().replace('.', decimalSeparator)
+        }
+        val sign = if (exponent >= 0L) "+" else ""
+        return "${mantissaText}E${sign}$exponent"
     }
 
     private companion object {

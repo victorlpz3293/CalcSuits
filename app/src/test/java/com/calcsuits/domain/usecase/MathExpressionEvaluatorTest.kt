@@ -1,5 +1,6 @@
 package com.calcsuits.domain.usecase
 
+import java.math.BigInteger
 import java.math.MathContext
 import java.math.RoundingMode
 import org.junit.Assert.assertEquals
@@ -91,11 +92,32 @@ class MathExpressionEvaluatorTest {
     fun factorialBoundaryAndInvalidValuesAreHandled() {
         assertEquals("1", evaluator.evaluate("0!").stripTrailingZeros().toPlainString())
         assertEquals("1", evaluator.evaluate("1!").stripTrailingZeros().toPlainString())
+        assertEquals("120", evaluator.evaluate("5!").stripTrailingZeros().toPlainString())
         assertEquals("2432902008176640000", evaluator.evaluate("20!").stripTrailingZeros().toPlainString())
+        assertEquals("51090942171709440000", evaluator.evaluate("21!").stripTrailingZeros().toPlainString())
+        assertEquals("13", evaluator.evaluate("2·3!+1").stripTrailingZeros().toPlainString())
+        assertEquals("13", evaluator.evaluate("2*3!+1").stripTrailingZeros().toPlainString())
 
-        assertMathError(MathError.FactorialRange) { evaluator.evaluate("21!") }
-        assertMathError(MathError.FactorialRange) { evaluator.evaluate("100!") }
+        val fact100 = evaluator.evaluate("100!").toBigIntegerExact()
+        assertEquals(
+            "93326215443944152681699238856266700490715968264381621468592963895217599993229915608941463976156518286253697920827223758251185210916864000000000000000000000000",
+            fact100.toString()
+        )
+
+        val fact1000Str = evaluator.evaluate("1000!").toBigIntegerExact().toString()
+        assertEquals(2568, fact1000Str.length)
+        assertEquals("4023872600770937", fact1000Str.take(16))
+
+        val expected3248 = (2..3248).fold(BigInteger.ONE) { acc, k ->
+            acc.multiply(BigInteger.valueOf(k.toLong()))
+        }
+        val fact3248 = evaluator.evaluate("3248!").toBigIntegerExact()
+        assertEquals(expected3248, fact3248)
+        assertEquals(9998, fact3248.toString().length)
+
+        assertMathError(MathError.FactorialRange) { evaluator.evaluate("3249!") }
         assertMathError(MathError.FactorialRange) { evaluator.evaluate("(-1)!") }
+        assertMathError(MathError.FactorialRange) { evaluator.evaluate("5.5!") }
         assertMathError(MathError.FactorialRange) { evaluator.evaluate("3.5!") }
     }
 

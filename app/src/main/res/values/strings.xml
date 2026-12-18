@@ -70,7 +70,7 @@
     <string name="error_negative_root">Negative square root</string>
     <string name="error_unknown_function">Unknown function: %1$s</string>
     <string name="error_undefined_result">Undefined result</string>
-    <string name="error_factorial_range">Factorial requires an integer between 0 and 20</string>
+    <string name="error_factorial_range">Factorial requires an integer between 0 and 3248</string>
     <string name="error_empty_expression">Expression is empty</string>
     <string name="error_no_valid_tokens">Expression contains no valid tokens</string>
     <string name="error_invalid_decimal">Invalid decimal number</string>

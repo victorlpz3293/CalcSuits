@@ -67,15 +67,16 @@ class CalculateExpressionUseCase @Inject constructor() {
         val significantDigits = maxDecimals + 1
         val rounded = value.round(MathContext(significantDigits, RoundingMode.HALF_UP))
         if (rounded.compareTo(BigDecimal.ZERO) == 0) return "0"
-        val exponent = rounded.precision() - rounded.scale() - 1
-        val mantissa = rounded.movePointLeft(exponent).stripTrailingZeros()
+        val exponent = rounded.precision().toLong() - rounded.scale().toLong() - 1L
+        val mantissa = BigDecimal(rounded.unscaledValue(), rounded.precision() - 1).stripTrailingZeros()
         val mantissaText = if (mantissa.compareTo(BigDecimal.ZERO) == 0) "0" else mantissa.toPlainString()
-        return "${mantissaText}E$exponent"
+        val sign = if (exponent >= 0L) "+" else ""
+        return "${mantissaText}e${sign}$exponent"
     }
 
     companion object {
         const val INTERNAL_PRECISION = 34
-        val SCIENTIFIC_UPPER_THRESHOLD: BigDecimal = BigDecimal("1E15")
+        val SCIENTIFIC_UPPER_THRESHOLD: BigDecimal = BigDecimal("1E14")
         val SCIENTIFIC_LOWER_THRESHOLD: BigDecimal = BigDecimal("1E-7")
     }
 }

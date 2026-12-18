@@ -364,13 +364,21 @@ class CalculatorViewModelTest {
     }
 
     @Test
-    fun largeResultsPreserveFullBigDecimalInternallyAndUseScientificFrom1e15() = runTest {
-        // 14-digit product (< 1e15) is shown in full plain form, not truncated to 9 digits
+    fun largeResultsPreserveFullBigDecimalInternallyAndUseScientificFrom15Digits() = runTest {
+        // 14-digit product (< 1e14) is shown in full plain form, not truncated to 9 digits
         enterDigits("123456789")
         viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Multiply))
         enterDigits("100000")
         viewModel.onAction(CalculatorAction.Calculate)
         assertEquals("12345678900000", viewModel.state.value.expression)
+
+        // 10^14 (15 digits) uses scientific notation for display
+        viewModel.onAction(CalculatorAction.Clear)
+        enterDigits("10")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Power))
+        enterDigits("14")
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("1e+14", viewModel.state.value.expression)
 
         // 10^15 uses scientific notation for display
         viewModel.onAction(CalculatorAction.Clear)
@@ -378,7 +386,7 @@ class CalculatorViewModelTest {
         viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Power))
         enterDigits("15")
         viewModel.onAction(CalculatorAction.Calculate)
-        assertEquals("1E15", viewModel.state.value.expression)
+        assertEquals("1e+15", viewModel.state.value.expression)
 
         // Internal BigDecimal keeps full precision beyond displayed scientific digits:
         // (10^16 + 1) - 10^16 == 1
@@ -389,7 +397,7 @@ class CalculatorViewModelTest {
         viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Add))
         enterDigits("1")
         viewModel.onAction(CalculatorAction.Calculate)
-        assertEquals("1E16", viewModel.state.value.expression)
+        assertEquals("1e+16", viewModel.state.value.expression)
 
         viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Subtract))
         enterDigits("10")
@@ -397,6 +405,80 @@ class CalculatorViewModelTest {
         enterDigits("16")
         viewModel.onAction(CalculatorAction.Calculate)
         assertEquals("1", viewModel.state.value.expression)
+    }
+
+    @Test
+    fun factorialSupportsUpTo3248FormatsScientificWithSettingsPrecisionAndValidatesDomain() = runTest {
+        // 0! = 1, 5! = 120, 2×3!+1 = 13
+        enterDigits("0")
+        viewModel.onAction(CalculatorAction.ScientificFunction("fact"))
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("1", viewModel.state.value.expression)
+
+        enterDigits("5")
+        viewModel.onAction(CalculatorAction.ScientificFunction("fact"))
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("120", viewModel.state.value.expression)
+
+        enterDigits("2")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Multiply))
+        enterDigits("3")
+        viewModel.onAction(CalculatorAction.ScientificFunction("fact"))
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Add))
+        enterDigits("1")
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("13", viewModel.state.value.expression)
+
+        // 21! keeps exact BigDecimal internally even when displayed in scientific notation
+        enterDigits("21")
+        viewModel.onAction(CalculatorAction.ScientificFunction("fact"))
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("5.10909422e+19", viewModel.state.value.expression)
+
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Subtract))
+        enterDigits("51090942171709440000")
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("0", viewModel.state.value.expression)
+
+        // 1000! formats directly from BigDecimal and responds dynamically to Settings precision
+        enterDigits("1000")
+        viewModel.onAction(CalculatorAction.ScientificFunction("fact"))
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("4.0238726e+2567", viewModel.state.value.expression)
+
+        repository.setDecimalPrecision(4)
+        assertEquals("4.0239e+2567", viewModel.state.value.expression)
+
+        repository.setDecimalPrecision(8)
+        assertEquals("4.0238726e+2567", viewModel.state.value.expression)
+
+        // 3248! succeeds cleanly in scientific notation
+        enterDigits("3248")
+        viewModel.onAction(CalculatorAction.ScientificFunction("fact"))
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertNull(viewModel.state.value.errorMessage)
+        assertTrue(viewModel.state.value.expression.endsWith("e+9997"))
+
+        // 3249!, (-1)!, and 5.5! show factorial domain error
+        enterDigits("3249")
+        viewModel.onAction(CalculatorAction.ScientificFunction("fact"))
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals(UiText.StringResource(R.string.error_factorial_range), viewModel.state.value.errorMessage)
+
+        viewModel.onAction(CalculatorAction.Clear)
+        viewModel.onAction(CalculatorAction.OpenParenthesis)
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Subtract))
+        enterDigits("1")
+        viewModel.onAction(CalculatorAction.CloseParenthesis)
+        viewModel.onAction(CalculatorAction.ScientificFunction("fact"))
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals(UiText.StringResource(R.string.error_factorial_range), viewModel.state.value.errorMessage)
+
+        viewModel.onAction(CalculatorAction.Clear)
+        enterDigits("5.5")
+        viewModel.onAction(CalculatorAction.ScientificFunction("fact"))
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals(UiText.StringResource(R.string.error_factorial_range), viewModel.state.value.errorMessage)
     }
 
     private fun enterDigits(digits: String) {

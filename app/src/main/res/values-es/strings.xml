@@ -70,7 +70,7 @@
     <string name="error_negative_root">Raíz cuadrada de número negativo</string>
     <string name="error_unknown_function">Función desconocida: %1$s</string>
     <string name="error_undefined_result">Resultado no definido</string>
-    <string name="error_factorial_range">Factorial requiere entero entre 0 y 20</string>
+    <string name="error_factorial_range">El factorial requiere un entero entre 0 y 3248</string>
     <string name="error_empty_expression">La expresión está vacía</string>
     <string name="error_no_valid_tokens">La expresión no contiene tokens válidos</string>
     <string name="error_invalid_decimal">Número decimal inválido</string>
