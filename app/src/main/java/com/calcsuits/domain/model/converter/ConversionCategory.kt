@@ -46,7 +46,7 @@ sealed class ConversionCategory(
             ConversionUnit(R.string.unit_grams, "g", 0.001),
             ConversionUnit(R.string.unit_milligrams, "mg", 0.000001),
             ConversionUnit(R.string.unit_pounds, "lb", 0.45359237),
-            ConversionUnit(R.string.unit_ounces, "oz", 0.028349523),
+            ConversionUnit(R.string.unit_ounces, "oz", 0.028349523125),
             ConversionUnit(R.string.unit_tonnes, "t", 1000.0)
         )
     )
@@ -85,7 +85,7 @@ sealed class ConversionCategory(
             ConversionUnit(R.string.unit_milliliters, "mL", 0.001),
             ConversionUnit(R.string.unit_cubic_meter, "m³", 1000.0),
             ConversionUnit(R.string.unit_gallon_us, "gal", 3.785411784),
-            ConversionUnit(R.string.unit_fluid_ounce, "fl oz", 0.02957353)
+            ConversionUnit(R.string.unit_fluid_ounce, "fl oz", 0.0295735295625)
         )
     )
 
@@ -97,7 +97,7 @@ sealed class ConversionCategory(
             ConversionUnit(R.string.unit_meters_per_sec, "m/s", 1.0),
             ConversionUnit(R.string.unit_km_per_hour, "km/h", 1.0 / 3.6),
             ConversionUnit(R.string.unit_miles_per_hour, "mph", 0.44704),
-            ConversionUnit(R.string.unit_knots, "kn", 0.514444)
+            ConversionUnit(R.string.unit_knots, "kn", 1852.0 / 3600.0)
         )
     )
 

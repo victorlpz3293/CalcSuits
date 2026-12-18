@@ -489,4 +489,13 @@ class FinanceViewModelTest {
         assertNotNull(restored.loanResult)
         assertEquals(200_000.0, restored.loanResult!!.principalAmount, 1e-6)
     }
+
+    @Test
+    fun commaDecimalSeparatorIsAcceptedAndNormalizedToDot() {
+        viewModel.onTabSelected(FinanceTab.LOAN)
+        viewModel.onAmountChange("1500,50")
+        assertEquals("1500.50", viewModel.state.value.amount)
+        viewModel.onInterestRateChange("12,5")
+        assertEquals("12.5", viewModel.state.value.interestRate)
+    }
 }

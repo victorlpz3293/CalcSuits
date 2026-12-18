@@ -188,9 +188,10 @@ class EngineeringViewModel @Inject constructor(
             value.forEach { c ->
                 when {
                     c.isDigit() -> append(c)
-                    c == '.' && !dotSeen -> {
+                    (c == '.' || c == ',') && !dotSeen -> {
+                        // Algunos teclados decimales (es-ES, es-AR, es-CR...) escriben ','.
                         dotSeen = true
-                        append(c)
+                        append('.')
                     }
                 }
             }

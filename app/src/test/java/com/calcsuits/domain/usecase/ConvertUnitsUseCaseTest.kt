@@ -185,6 +185,29 @@ class ConvertUnitsUseCaseTest {
         assertEquals("", useCase(Double.POSITIVE_INFINITY, m, m, locale = Locale.US))
     }
 
+    @Test
+    fun smallResultsKeepSignificantDigits() {
+        val m = unitOf(ConversionCategory.Length, "m")
+        val mi = unitOf(ConversionCategory.Length, "mi")
+        val inch = unitOf(ConversionCategory.Length, "in")
+        val km = unitOf(ConversionCategory.Length, "km")
+
+        assertEquals("0.0006213712", useCase(1.0, m, mi, locale = Locale.US))
+        assertEquals("0.0000254", useCase(1.0, inch, km, locale = Locale.US))
+        assertEquals("62.13712", useCase(100.0, km, mi, locale = Locale.US))
+    }
+
+    @Test
+    fun exactFactorsForKnotsAndOunces() {
+        val kn = unitOf(ConversionCategory.Speed, "kn")
+        val kmh = unitOf(ConversionCategory.Speed, "km/h")
+        assertEquals("1.852", useCase(1.0, kn, kmh, locale = Locale.US))
+
+        val oz = unitOf(ConversionCategory.Mass, "oz")
+        val g = unitOf(ConversionCategory.Mass, "g")
+        assertEquals("28.34952", useCase(1.0, oz, g, locale = Locale.US))
+    }
+
     private fun unitOf(category: ConversionCategory, symbol: String): ConversionUnit =
         category.units.first { it.symbol == symbol }
 }
