@@ -20,7 +20,7 @@ class ConvertUnitsUseCase @Inject constructor() {
         fixedDecimals: Int? = null,
         locale: Locale = Locale.getDefault()
     ): String {
-        if (from.symbol == to.symbol) return formatDouble(value, fixedDecimals, locale)
+        if (from.symbol == to.symbol) return formatDouble(value, fixedDecimals, locale, IDENTITY_SIGNIFICANT_DIGITS)
 
         if (from.isTemperature && to.isTemperature) {
             val celsius = when (from.symbol) {
@@ -48,13 +48,23 @@ class ConvertUnitsUseCase @Inject constructor() {
         return formatBigDecimal(result, fixedDecimals, locale)
     }
 
-    private fun formatDouble(value: Double, fixedDecimals: Int?, locale: Locale): String {
+    private fun formatDouble(
+        value: Double,
+        fixedDecimals: Int?,
+        locale: Locale,
+        significantDigits: Int = RESULT_SIGNIFICANT_DIGITS
+    ): String {
         if (!value.isFinite()) return ""
         val cleaned = if (abs(value) < 1e-12) 0.0 else value
-        return formatBigDecimal(BigDecimal.valueOf(cleaned), fixedDecimals, locale)
+        return formatBigDecimal(BigDecimal.valueOf(cleaned), fixedDecimals, locale, significantDigits)
     }
 
-    private fun formatBigDecimal(value: BigDecimal, fixedDecimals: Int?, locale: Locale): String {
+    private fun formatBigDecimal(
+        value: BigDecimal,
+        fixedDecimals: Int?,
+        locale: Locale,
+        significantDigits: Int = RESULT_SIGNIFICANT_DIGITS
+    ): String {
         val numberFormat = NumberFormat.getNumberInstance(locale).apply {
             roundingMode = RoundingMode.HALF_UP
             isGroupingUsed = fixedDecimals != null
@@ -75,9 +85,19 @@ class ConvertUnitsUseCase @Inject constructor() {
                 .replace(Regex("0+E"), "E")
                 .replace(Regex("[.,]E"), "E")
         }
-        val normalized = value.setScale(6, RoundingMode.HALF_UP).stripTrailingZeros()
+        // Cifras significativas (no decimales fijos) para no perder precisión en magnitudes pequeñas
+        // (p. ej. 1 m -> mi = 0.0006213712 y no 0.000621).
+        val rounded = value.round(MathContext(significantDigits, RoundingMode.HALF_UP)).stripTrailingZeros()
         numberFormat.minimumFractionDigits = 0
-        numberFormat.maximumFractionDigits = 6
-        return numberFormat.format(normalized)
+        numberFormat.maximumFractionDigits = maxOf(0, rounded.scale())
+        return numberFormat.format(rounded)
+    }
+
+    private companion object {
+        /** Cifras significativas mostradas en una conversión entre unidades distintas. */
+        const val RESULT_SIGNIFICANT_DIGITS = 7
+
+        /** Si la unidad origen y destino coinciden, se respeta el valor escrito por el usuario. */
+        const val IDENTITY_SIGNIFICANT_DIGITS = 15
     }
 }

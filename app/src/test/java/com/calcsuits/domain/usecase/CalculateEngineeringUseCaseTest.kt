@@ -186,6 +186,18 @@ class CalculateEngineeringUseCaseTest {
         return output.details.first { it.label == target }.value
     }
 
+    @Test
+    fun ohmsLawFormatsWithoutTrailingZerosOrNoisyExponents() {
+        Locale.setDefault(Locale.US)
+        fun r(v: Double?, i: Double?, rr: Double?) =
+            (useCase.calculateOhmsLaw(v, i, rr).headline as UiText.DynamicString).value
+
+        assertEquals("V = 10 V", r(null, 5.0, 2.0))
+        assertEquals("V = 2000000 V", r(null, 2e6, 1.0))
+        assertEquals("I = 0.00000333333 A", r(1.0, null, 3e5))
+        assertEquals("I = 1.71429 A", r(12.0, null, 7.0))
+    }
+
     private fun extractNumeric(uiText: UiText?, prefix: String, suffix: String): Double {
         assertTrue(uiText is UiText.DynamicString)
         val raw = (uiText as UiText.DynamicString).value

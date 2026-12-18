@@ -237,4 +237,13 @@ class EngineeringViewModelTest {
         assertEquals("10.0.0.0/16", flsmAfter.result.baseNetwork.cidrNotation)
         assertEquals(19, flsmAfter.result.newPrefix)
     }
+
+    @Test
+    fun commaDecimalSeparatorIsAcceptedAndNormalizedToDot() {
+        viewModel.onSpecialtySelected(EngineeringSpecialty.ELECTRICAL)
+        viewModel.onInputChange("v", "1500,50")
+        assertEquals("1500.50", viewModel.state.value.inputs["v"])
+        viewModel.onInputChange("v", "1,5,3")
+        assertEquals("1.53", viewModel.state.value.inputs["v"])
+    }
 }

@@ -187,5 +187,27 @@ class CalculateEngineeringUseCase @Inject constructor() {
     private fun intToIp(ip: Int): String =
         "${(ip ushr 24) and 255}.${(ip ushr 16) and 255}.${(ip ushr 8) and 255}.${ip and 255}"
 
-    private fun fmt(value: Double): String = String.format(Locale.getDefault(), "%.6g", value)
+    /**
+     * Formatea con hasta 6 cifras significativas, sin ceros finales ("10 V", no "10.0000 V").
+     * Usa notación científica compacta solo fuera de [1e-6, 1e9).
+     */
+    private fun fmt(value: Double): String {
+        if (!value.isFinite()) return "—"
+        if (value == 0.0) return "0"
+        val abs = kotlin.math.abs(value)
+        val locale = Locale.getDefault()
+        if (abs >= 1e9 || abs < 1e-6) {
+            val sci = String.format(locale, "%.5e", value)
+            return sci.replace(Regex("[.,]?0+e"), "e")
+        }
+        val rounded = java.math.BigDecimal(value)
+            .round(java.math.MathContext(6, java.math.RoundingMode.HALF_UP))
+            .stripTrailingZeros()
+        val nf = NumberFormat.getNumberInstance(locale).apply {
+            isGroupingUsed = false
+            minimumFractionDigits = 0
+            maximumFractionDigits = maxOf(0, rounded.scale())
+        }
+        return nf.format(rounded)
+    }
 }
