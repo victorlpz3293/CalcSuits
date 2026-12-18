@@ -129,6 +129,26 @@ class MathExpressionEvaluatorTest {
         assertMathError(MathError.UndefinedResult) { evaluator.evaluate("10^400") }
     }
 
+    @Test
+    fun unaryMinusPowerMinusTwoSquaredShouldBeMinusFour() {
+        assertEquals("-4", evaluator.evaluate("-2^2").stripTrailingZeros().toPlainString())
+    }
+
+    @Test
+    fun powerWithNegativeExponentTwoToMinusTwoShouldBeQuarter() {
+        assertEquals("0.25", evaluator.evaluate("2^-2").stripTrailingZeros().toPlainString())
+    }
+
+    @Test
+    fun unaryMinusVariableSquaredAtX3ShouldBeMinusNine() {
+        assertEquals("-9", radEvaluator.evaluate("-x^2", 3.0).stripTrailingZeros().toPlainString())
+    }
+
+    @Test
+    fun parenthesizedNegativeTwoSquaredShouldBeFour() {
+        assertEquals("4", evaluator.evaluate("(-2)^2").stripTrailingZeros().toPlainString())
+    }
+
     private fun assertMathError(expected: MathError, block: () -> Unit) {
         try {
             block()

@@ -67,4 +67,40 @@ class GraphExpressionAdapterTest {
             abs(radSamples.first().y!! - 0.89399666) < 1e-5,
         )
     }
+
+    @Test
+    fun preparedAndAdaptedNegativeXSquaredAtX3ShouldBeMinusNine() {
+        val prepared = GraphExpressionAdapter.prepareEvaluableExpression("-x^2")
+        val preparedSamples = GraphExpressionAdapter.sampleCurve(
+            evaluableExpression = prepared,
+            minX = 3.0,
+            maxX = 3.0 + 1e-6,
+            useRadians = false,
+            sampleCount = 2,
+        )
+        assertEquals(-9.0, preparedSamples.first().y!!, 1e-6)
+
+        val adapted = GraphExpressionAdapter.adaptForContextualGraph("-x^2", useRadians = false)
+        assertNotNull(adapted)
+        val adaptedSamples = GraphExpressionAdapter.sampleCurve(
+            evaluableExpression = adapted!!.evaluableExpression,
+            minX = 3.0,
+            maxX = 3.0 + 1e-6,
+            useRadians = false,
+            sampleCount = 2,
+        )
+        assertEquals(-9.0, adaptedSamples.first().y!!, 1e-6)
+    }
+
+    @Test
+    fun sampleCurveDirectlyWithRawNegativeXSquaredAtX3ShouldBeMinusNine() {
+        val directSamples = GraphExpressionAdapter.sampleCurve(
+            evaluableExpression = "-x^2",
+            minX = 3.0,
+            maxX = 3.0 + 1e-6,
+            useRadians = false,
+            sampleCount = 2,
+        )
+        assertEquals(-9.0, directSamples.first().y!!, 1e-6)
+    }
 }

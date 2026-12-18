@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -339,5 +340,45 @@ class OcrSecurityAndPreprocessingTest {
         job.join()
         assertEquals(1, cancelClosed.get())
         assertFalse(cancelRepo.isEngineLoaded())
+    }
+
+    @Test
+    fun imageDecoderAppliesExifRotationBeforePreprocessing() {
+        val dir = File(context.cacheDir, "test_exif_${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val rotatedJpeg = File(dir, "camera_rotated_90.jpg")
+            // Raw sensor capture is 200x100 (landscape), tagged with EXIF ORIENTATION_ROTATE_90
+            val bmp = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888)
+            Canvas(bmp).apply {
+                drawColor(Color.WHITE)
+                val paint = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL }
+                drawRect(0f, 0f, 20f, 100f, paint)
+            }
+            FileOutputStream(rotatedJpeg).use { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            bmp.recycle()
+
+            val exif = ExifInterface(rotatedJpeg.absolutePath)
+            exif.setAttribute(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_ROTATE_90.toString(),
+            )
+            exif.saveAttributes()
+
+            assertEquals(
+                "Precondition: EXIF orientation tag must be ORIENTATION_ROTATE_90",
+                ExifInterface.ORIENTATION_ROTATE_90,
+                ExifInterface(rotatedJpeg.absolutePath).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL,
+                ),
+            )
+
+            val decoded = OcrImageDecoder.decodeFileToGray(rotatedJpeg)
+            // After rotating 90 deg CW, 200x100 must become 100x200 before preprocessing
+            assertEquals("Expected upright width after EXIF 90-degree rotation", 100, decoded.grayImage.width)
+            assertEquals("Expected upright height after EXIF 90-degree rotation", 200, decoded.grayImage.height)
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }
