@@ -54,7 +54,11 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debugConfig")
+            // Solo usa el keystore propio si existe (CI / AI Studio). En un clon limpio, AGP
+            // aplica su firma de depuración por defecto y `assembleDebug` compila sin pasos extra.
+            if (file("${rootDir}/debug.keystore").exists()) {
+                signingConfig = signingConfigs.getByName("debugConfig")
+            }
         }
         release {
             isMinifyEnabled = true
