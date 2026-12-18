@@ -634,6 +634,7 @@
     <string name="settings_section_about">Acerca de</string>
     <string name="settings_about_tagline">Suite matemática y técnica de precisión</string>
     <string name="settings_about_author">Desarrollada por %1$s</string>
+    <string name="settings_about_copyright">Copyright (C) 2026 %1$s</string>
     <string name="settings_about_version">Versión %1$s · Jetpack Compose</string>
     <string name="settings_about_gpl_warranty">Este programa es software libre bajo GNU GPL v3.0 y se distribuye SIN GARANTÍA ALGUNA; puedes redistribuirlo bajo ciertas condiciones.</string>
     <string name="settings_about_license_button">Licencia (GPL-3.0)</string>

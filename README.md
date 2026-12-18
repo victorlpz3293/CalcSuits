@@ -100,15 +100,12 @@ CalcSuits/
 
 ---
 
-## Licencia
+## Licencia y Autor
 
-Este proyecto está licenciado bajo los términos de la **GNU General Public License v3.0 (GPL-3.0)**. Consulta el archivo [LICENSE](LICENSE) para más detalles.
+**CalcSuits — Suite matemática y técnica de precisión para Android**  
+Copyright (C) 2026 Victor R. Lopez
 
-Copyright (C) 2026 Victor R. Lopez · GPL-3.0
+Este programa es software libre: puedes redistribuirlo y/o modificarlo bajo los términos de la Licencia Pública General de GNU (GPL-3.0) publicada por la Free Software Foundation, ya sea la versión 3 de la Licencia o (a tu elección) cualquier versión posterior. Consulta el archivo [LICENSE](LICENSE) para más detalles.
 
----
-
-## Autor
-
-**Victor R. Lopez**  
+**Autor:** Victor R. Lopez  
 Web: [https://victorlpz3293.me](https://victorlpz3293.me)

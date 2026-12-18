@@ -1,3 +1,21 @@
+/*
+ * CalcSuits — Suite matemática y técnica de precisión para Android
+ * Copyright (C) 2026 Victor R. Lopez
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 package com.calcsuits.features.settings.ui.screens
 
 import androidx.annotation.StringRes
@@ -459,6 +477,13 @@ fun SettingsScreen(
                             text = stringResource(R.string.settings_about_author, AUTHOR_NAME),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_about_copyright, AUTHOR_NAME),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("settings_about_copyright")
                         )
                         Text(
                             text = stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME),
