@@ -56,7 +56,7 @@ CalcSuits declara el permiso `android.permission.INTERNET` y lo utiliza **única
 
 ## 5. Privacidad de menores
 
-Dado que CalcSuits no recopila datos personales de ningún tipo, es segura para usuarios de todas las edades.
+CalcSuits es una calculadora de uso general y no está dirigida específicamente a niños. La aplicación no recopila datos personales de ningún usuario, incluidos los menores de edad.
 
 ---
 
@@ -126,7 +126,7 @@ CalcSuits declares the `android.permission.INTERNET` permission and uses it **on
 
 ## 5. Children's Privacy
 
-Because CalcSuits does not collect personal data of any kind, it is safe for users of all ages.
+CalcSuits is a general-purpose calculator and is not specifically directed at children. The app does not collect personal data from any user, including minors.
 
 ---
 
