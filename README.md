@@ -80,7 +80,8 @@ CalcSuits/
 ## Compilación y pruebas
 
 ```bash
-# Compilar APK de depuración
+# Compilar APK de depuración (el debug.keystore del repositorio es opcional:
+# si no existe, Android Gradle Plugin usa su firma de depuración por defecto)
 ./gradlew assembleDebug
 
 # Ejecutar pruebas unitarias
