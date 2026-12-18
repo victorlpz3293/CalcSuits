@@ -10,6 +10,8 @@ sealed class CalculatorAction {
     object Percentage : CalculatorAction()
     object SquareRoot : CalculatorAction()
     object Square : CalculatorAction()
+    object OpenParenthesis : CalculatorAction()
+    object CloseParenthesis : CalculatorAction()
     object ToggleScientific : CalculatorAction()
     object ToggleAngleUnit : CalculatorAction()
     data class Operation(val operation: CalculatorOperation) : CalculatorAction()

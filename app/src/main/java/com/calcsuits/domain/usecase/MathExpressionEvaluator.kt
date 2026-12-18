@@ -60,11 +60,16 @@ class MathExpressionEvaluator(
         "-" to 1,
         "*" to 2,
         "/" to 2,
-        "%" to 2,
+        "mod" to 2,
         "u-" to 3,
         "^" to 4
     )
     private val rightAssociative = setOf("^", "u-")
+
+    private data class EvalValue(
+        val value: BigDecimal,
+        val isPercent: Boolean = false
+    )
 
     fun evaluate(expression: String): BigDecimal = evaluateInternal(expression, variableX = null)
 
@@ -80,6 +85,7 @@ class MathExpressionEvaluator(
             .replace("−", "-")
             .replace("π", "pi")
             .replace("√", "sqrt")
+            .replace("²", "^2")
         val rawTokens = tokenize(normalized, variableX)
         if (rawTokens.isEmpty()) {
             throw MathEvaluationException(MathError.NoValidTokens, "Expression contains no valid tokens")
@@ -132,7 +138,7 @@ class MathExpressionEvaluator(
                         word == "x" && variableX != null -> tokens.add(variableX.toString())
                         word == "pi" -> tokens.add(PI.toString())
                         word == "e" -> tokens.add(E.toString())
-                        word == "mod" -> tokens.add("%")
+                        word == "mod" -> tokens.add("mod")
                         word in functions -> tokens.add(word)
                         else -> throw MathEvaluationException(
                             MathError.UnknownIdentifier(word),
@@ -141,10 +147,31 @@ class MathExpressionEvaluator(
                     }
                 }
                 c == '!' -> {
+                    if (tokens.isEmpty() || !tokens.last().endsValue()) {
+                        throw MathEvaluationException(MathError.MissingOperand("!"), "Missing operand for !")
+                    }
                     tokens.add("!")
                     i++
                 }
-                c in "+-*/%^()" -> {
+                c == '%' -> {
+                    if (tokens.isEmpty() || !tokens.last().endsValue()) {
+                        throw MathEvaluationException(MathError.MissingOperand("%"), "Missing operand for %")
+                    }
+                    var lookahead = i + 1
+                    while (lookahead < expression.length && expression[lookahead].isWhitespace()) {
+                        lookahead++
+                    }
+                    val nextChar = expression.getOrNull(lookahead)
+                    val isBinaryModulo = nextChar != null && (
+                        nextChar.isDigit() ||
+                            nextChar == '.' ||
+                            nextChar.isLetter() ||
+                            nextChar == '('
+                        )
+                    tokens.add(if (isBinaryModulo) "mod" else PERCENT_POSTFIX)
+                    i++
+                }
+                c in "+-*/^()" -> {
                     if (c == '-' && (tokens.isEmpty() || tokens.last() == "(" || tokens.last() in precedence)) {
                         tokens.add("u-")
                     } else if (c == '+' && (tokens.isEmpty() || tokens.last() == "(" || tokens.last() in precedence)) {
@@ -170,7 +197,7 @@ class MathExpressionEvaluator(
             val current = tokens[idx]
             if (idx > 0) {
                 val prev = tokens[idx - 1]
-                val prevIsValue = prev.isNumber() || prev == ")" || prev == "!"
+                val prevIsValue = prev.endsValue()
                 val currentStartsValue = current.isNumber() || current == "(" || current in functions
                 if (prevIsValue && currentStartsValue) {
                     result.add("*")
@@ -189,6 +216,7 @@ class MathExpressionEvaluator(
             when {
                 token.isNumber() -> output.add(token)
                 token == "!" -> output.add("fact")
+                token == PERCENT_POSTFIX -> output.add(PERCENT_POSTFIX)
                 token in functions -> operators.addLast(token)
                 token == "(" -> {
                     operators.addLast(token)
@@ -247,27 +275,42 @@ class MathExpressionEvaluator(
     }
 
     private fun evaluateRpn(rpn: List<String>): BigDecimal {
-        val stack = ArrayDeque<BigDecimal>()
+        val stack = ArrayDeque<EvalValue>()
         for (token in rpn) {
             when {
-                token.isNumber() -> stack.addLast(token.toBigDecimal())
+                token.isNumber() -> stack.addLast(EvalValue(token.toBigDecimal()))
+                token == PERCENT_POSTFIX -> {
+                    if (stack.isEmpty()) {
+                        throw MathEvaluationException(MathError.MissingOperand("%"), "Missing operand for %")
+                    }
+                    val top = stack.removeLast()
+                    stack.addLast(EvalValue(top.value.divide(HUNDRED, mathContext), isPercent = true))
+                }
                 token == "u-" -> {
                     if (stack.isEmpty()) {
                         throw MathEvaluationException(MathError.MissingNegationOperand, "Missing operand for negation")
                     }
-                    stack.addLast(stack.removeLast().negate(mathContext))
+                    val top = stack.removeLast()
+                    stack.addLast(EvalValue(top.value.negate(mathContext), isPercent = top.isPercent))
+                }
+                token == "fact" -> {
+                    if (stack.isEmpty()) {
+                        throw MathEvaluationException(MathError.MissingOperand(token), "Missing operand for $token")
+                    }
+                    val x = stack.removeLast().value.toDouble()
+                    stack.addLast(EvalValue(evaluateFactorial(x)))
                 }
                 token in functions -> {
                     if (stack.isEmpty()) {
                         throw MathEvaluationException(MathError.MissingOperand(token), "Missing operand for $token")
                     }
-                    val x = stack.removeLast().toDouble()
+                    val x = stack.removeLast().value.toDouble()
                     val result = evaluateFunction(token, x)
                     if (!result.isFinite()) {
                         throw MathArithmeticException(MathError.UndefinedResult, "Undefined result")
                     }
                     val cleaned = if (abs(result) < 1e-13) 0.0 else result
-                    stack.addLast(cleaned.toBigDecimal(mathContext))
+                    stack.addLast(EvalValue(cleaned.toBigDecimal(mathContext)))
                 }
                 token in precedence -> {
                     if (stack.size < 2) {
@@ -276,31 +319,33 @@ class MathExpressionEvaluator(
                     val b = stack.removeLast()
                     val a = stack.removeLast()
                     val result = when (token) {
-                        "+" -> a.add(b, mathContext)
-                        "-" -> a.subtract(b, mathContext)
-                        "*" -> a.multiply(b, mathContext)
+                        "+" -> if (b.isPercent) {
+                            a.value.add(a.value.multiply(b.value, mathContext), mathContext)
+                        } else {
+                            a.value.add(b.value, mathContext)
+                        }
+                        "-" -> if (b.isPercent) {
+                            a.value.subtract(a.value.multiply(b.value, mathContext), mathContext)
+                        } else {
+                            a.value.subtract(b.value, mathContext)
+                        }
+                        "*" -> a.value.multiply(b.value, mathContext)
                         "/" -> {
-                            if (b.compareTo(BigDecimal.ZERO) == 0) {
+                            if (b.value.compareTo(BigDecimal.ZERO) == 0) {
                                 throw MathArithmeticException(MathError.DivisionByZero, "Division by zero")
                             }
-                            a.divide(b, mathContext)
+                            a.value.divide(b.value, mathContext)
                         }
-                        "%" -> {
-                            if (b.compareTo(BigDecimal.ZERO) == 0) {
+                        "mod" -> {
+                            if (b.value.compareTo(BigDecimal.ZERO) == 0) {
                                 throw MathArithmeticException(MathError.ModuloByZero, "Modulo by zero")
                             }
-                            a.remainder(b, mathContext)
+                            a.value.remainder(b.value, mathContext)
                         }
-                        "^" -> {
-                            val value = a.toDouble().pow(b.toDouble())
-                            if (!value.isFinite()) {
-                                throw MathArithmeticException(MathError.UndefinedResult, "Undefined result")
-                            }
-                            value.toBigDecimal(mathContext)
-                        }
+                        "^" -> evaluatePower(a.value, b.value)
                         else -> throw MathEvaluationException(MathError.UnsupportedOperator, "Unsupported operator")
                     }
-                    stack.addLast(result)
+                    stack.addLast(EvalValue(result))
                 }
                 else -> throw MathEvaluationException(MathError.UnknownToken(token), "Unknown token: $token")
             }
@@ -308,7 +353,32 @@ class MathExpressionEvaluator(
         if (stack.size != 1) {
             throw MathEvaluationException(MathError.IncompleteExpression, "Incomplete expression")
         }
-        return stack.removeLast()
+        return stack.removeLast().value
+    }
+
+    private fun evaluatePower(base: BigDecimal, exponent: BigDecimal): BigDecimal {
+        val doubleValue = base.toDouble().pow(exponent.toDouble())
+        if (!doubleValue.isFinite()) {
+            throw MathArithmeticException(MathError.UndefinedResult, "Undefined result")
+        }
+        val strippedExp = exponent.stripTrailingZeros()
+        if (strippedExp.scale() <= 0) {
+            val expInt = runCatching { strippedExp.intValueExact() }.getOrNull()
+            if (expInt != null && expInt in 0..999) {
+                return base.pow(expInt, mathContext)
+            }
+        }
+        return doubleValue.toBigDecimal(mathContext)
+    }
+
+    private fun evaluateFactorial(x: Double): BigDecimal {
+        val n = x.roundToLong()
+        if (abs(x - n.toDouble()) >= 1e-9 || n !in 0L..20L) {
+            throw MathEvaluationException(MathError.FactorialRange, "Factorial requires an integer between 0 and 20")
+        }
+        var acc = 1L
+        for (k in 2L..n) acc *= k
+        return BigDecimal.valueOf(acc)
     }
 
     private fun evaluateFunction(fn: String, x: Double): Double {
@@ -371,18 +441,17 @@ class MathExpressionEvaluator(
             }
             "abs" -> abs(x)
             "exp" -> exp(x)
-            "fact" -> {
-                val n = x.roundToLong()
-                if (abs(x - n.toDouble()) >= 1e-9 || n !in 0L..20L) {
-                    throw MathEvaluationException(MathError.FactorialRange, "Factorial requires an integer between 0 and 20")
-                }
-                var acc = 1L
-                for (k in 2L..n) acc *= k
-                acc.toDouble()
-            }
             else -> throw MathEvaluationException(MathError.UnsupportedFunction(fn), "Unsupported function: $fn")
         }
     }
 
     private fun String.isNumber(): Boolean = toBigDecimalOrNull() != null
+
+    private fun String.endsValue(): Boolean =
+        isNumber() || this == ")" || this == "!" || this == PERCENT_POSTFIX
+
+    private companion object {
+        const val PERCENT_POSTFIX = "%p"
+        val HUNDRED: BigDecimal = BigDecimal("100")
+    }
 }

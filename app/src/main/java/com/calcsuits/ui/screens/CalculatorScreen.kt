@@ -50,6 +50,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Functions
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -80,6 +81,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -112,17 +117,8 @@ fun CalculatorScreen(
     val scope = rememberCoroutineScope()
     var showHistory by remember { mutableStateOf(false) }
 
-    val expression = buildString {
-        append(state.number1)
-        state.operation?.let { op ->
-            append(" ")
-            append(op.symbol)
-            if (state.number2.isNotEmpty()) {
-                append(" ")
-                append(state.number2)
-            }
-        }
-    }.ifEmpty { "0" }
+    val expression = state.expression.ifEmpty { "0" }
+    val scientificToggleCd = stringResource(R.string.cd_calc_scientific_toggle)
 
     val triggerHaptic: () -> Unit = {
         if (state.hapticEnabled) {
@@ -157,7 +153,8 @@ fun CalculatorScreen(
                         )
                     }
                     Surface(
-                        onClick = {
+                        checked = state.isScientificExpanded,
+                        onCheckedChange = {
                             triggerHaptic()
                             onAction(CalculatorAction.ToggleScientific)
                         },
@@ -166,6 +163,11 @@ fun CalculatorScreen(
                             MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.surface
+                        },
+                        contentColor = if (state.isScientificExpanded) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
                         },
                         border = BorderStroke(
                             1.dp,
@@ -177,24 +179,28 @@ fun CalculatorScreen(
                         ),
                         modifier = Modifier
                             .padding(end = 12.dp)
-                            .heightIn(min = 36.dp)
+                            .semantics(mergeDescendants = true) {
+                                role = Role.Switch
+                                contentDescription = scientificToggleCd
+                            }
                             .testTag("calc_scientific_toggle")
                     ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+                            Icon(
+                                imageVector = Icons.Default.Functions,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
                             Text(
-                                text = "f(x)",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontFamily = JetBrainsMonoFontFamily,
+                                text = stringResource(R.string.calc_scientific_toggle_label),
+                                style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = FontWeight.Bold
                                 ),
-                                color = if (state.isScientificExpanded) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                }
+                                maxLines = 1
                             )
                         }
                     }
@@ -228,7 +234,7 @@ fun CalculatorScreen(
                         onAction(CalculatorAction.ToggleAngleUnit)
                     },
                     onCopy = {
-                        val toCopy = state.livePreview.ifBlank { state.number1.ifBlank { "0" } }
+                        val toCopy = state.livePreview.ifBlank { state.expression.ifBlank { "0" } }
                         clipboard.setText(AnnotatedString(toCopy))
                         scope.launch {
                             snackbarHostState.showSnackbar(
@@ -239,10 +245,26 @@ fun CalculatorScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .let {
-                            if (isCompactHeight) it.height(104.dp)
-                            else it.weight(if (state.isScientificExpanded) 0.30f else 0.36f)
+                            if (isCompactHeight) it.height(108.dp)
+                            else it.weight(if (state.isScientificExpanded) 0.27f else 0.36f)
                         }
                 )
+
+                val handleScientificSymbol: (String) -> Unit = { symbol ->
+                    triggerHaptic()
+                    when (symbol) {
+                        "(" -> onAction(CalculatorAction.OpenParenthesis)
+                        ")" -> onAction(CalculatorAction.CloseParenthesis)
+                        "√" -> onAction(CalculatorAction.SquareRoot)
+                        "x²" -> onAction(CalculatorAction.Square)
+                        "xʸ" -> onAction(CalculatorAction.Operation(CalculatorOperation.Power))
+                        "x!" -> onAction(CalculatorAction.ScientificFunction("fact"))
+                        "1/x" -> onAction(CalculatorAction.ScientificFunction("inv"))
+                        "π", "e" -> onAction(CalculatorAction.Constant(symbol))
+                        "mod" -> onAction(CalculatorAction.Operation(CalculatorOperation.Modulo))
+                        else -> onAction(CalculatorAction.ScientificFunction(symbol))
+                    }
+                }
 
                 if (isCompactHeight) {
                     Column(
@@ -257,20 +279,7 @@ fun CalculatorScreen(
                             enter = fadeIn() + expandVertically(),
                             exit = fadeOut() + shrinkVertically()
                         ) {
-                            ScientificPanel(
-                                onSymbol = { symbol ->
-                                    triggerHaptic()
-                                    when (symbol) {
-                                        "√" -> onAction(CalculatorAction.SquareRoot)
-                                        "x²" -> onAction(CalculatorAction.Square)
-                                        "x!" -> onAction(CalculatorAction.ScientificFunction("fact"))
-                                        "π", "e" -> onAction(CalculatorAction.Constant(symbol))
-                                        "^" -> onAction(CalculatorAction.Operation(CalculatorOperation.Power))
-                                        "mod" -> onAction(CalculatorAction.Operation(CalculatorOperation.Modulo))
-                                        else -> onAction(CalculatorAction.ScientificFunction(symbol))
-                                    }
-                                }
-                            )
+                            ScientificPanel(onSymbol = handleScientificSymbol)
                         }
 
                         MemoryStrip(
@@ -296,20 +305,7 @@ fun CalculatorScreen(
                         enter = fadeIn() + expandVertically(),
                         exit = fadeOut() + shrinkVertically()
                     ) {
-                        ScientificPanel(
-                            onSymbol = { symbol ->
-                                triggerHaptic()
-                                when (symbol) {
-                                    "√" -> onAction(CalculatorAction.SquareRoot)
-                                    "x²" -> onAction(CalculatorAction.Square)
-                                    "x!" -> onAction(CalculatorAction.ScientificFunction("fact"))
-                                    "π", "e" -> onAction(CalculatorAction.Constant(symbol))
-                                    "^" -> onAction(CalculatorAction.Operation(CalculatorOperation.Power))
-                                    "mod" -> onAction(CalculatorAction.Operation(CalculatorOperation.Modulo))
-                                    else -> onAction(CalculatorAction.ScientificFunction(symbol))
-                                }
-                            }
-                        )
+                        ScientificPanel(onSymbol = handleScientificSymbol)
                     }
 
                     MemoryStrip(
@@ -328,7 +324,7 @@ fun CalculatorScreen(
                         fillHeight = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(if (state.isScientificExpanded) 0.56f else 0.64f)
+                            .weight(if (state.isScientificExpanded) 0.52f else 0.64f)
                     )
                 }
             }
@@ -440,7 +436,7 @@ private fun CalculatorDisplayPanel(
 
                 IconButton(
                     onClick = onCopy,
-                    modifier = Modifier.size(34.dp).testTag("calc_copy_button")
+                    modifier = Modifier.testTag("calc_copy_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.ContentCopy,
@@ -468,16 +464,39 @@ private fun CalculatorDisplayPanel(
                     Spacer(Modifier.height(2.dp))
                 }
 
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(exprScroll),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Text(
+                        text = expression,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = displayFontSize,
+                        lineHeight = (displayFontSize.value + 4f).sp,
+                        fontWeight = FontWeight.Normal,
+                        letterSpacing = (-1.0).sp,
+                        maxLines = 1,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.testTag("calc_expression_display")
+                    )
+                }
+
+                Spacer(Modifier.height(4.dp))
+
                 if (errorMessage != null) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.errorContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f))
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+                        modifier = Modifier.testTag("calc_error_badge")
                     ) {
                         Text(
                             text = errorMessage.asString(),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 2,
@@ -485,38 +504,18 @@ private fun CalculatorDisplayPanel(
                         )
                     }
                 } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(exprScroll),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        Text(
-                            text = expression,
-                            color = MaterialTheme.colorScheme.onSurface,
+                    Text(
+                        text = if (livePreview.isNotBlank()) "= $livePreview" else " ",
+                        style = MaterialTheme.typography.titleLarge.copy(
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = displayFontSize,
-                            lineHeight = (displayFontSize.value + 4f).sp,
-                            fontWeight = FontWeight.Normal,
-                            letterSpacing = (-1.0).sp,
-                            maxLines = 1,
-                            textAlign = TextAlign.End
-                        )
-                    }
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.testTag("calc_live_preview")
+                    )
                 }
-
-                Spacer(Modifier.height(4.dp))
-
-                Text(
-                    text = if (livePreview.isNotBlank()) "= $livePreview" else " ",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    textAlign = TextAlign.End
-                )
             }
         }
     }
@@ -526,11 +525,14 @@ private fun CalculatorDisplayPanel(
 private fun ScientificPanel(onSymbol: (String) -> Unit) {
     val extColors = CalcSuitsTheme.colors
     val rows = listOf(
-        listOf("sin", "cos", "tan", "log", "ln", "√"),
-        listOf("x²", "x!", "π", "e", "^", "mod")
+        listOf("(", ")", "x²", "xʸ", "√"),
+        listOf("sin", "cos", "tan", "log", "ln"),
+        listOf("x!", "π", "e", "1/x", "mod")
     )
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("calc_scientific_panel"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         rows.forEach { row ->
@@ -539,14 +541,14 @@ private fun ScientificPanel(onSymbol: (String) -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 row.forEach { fn ->
-                    val isConstOrBinary = fn in setOf("π", "e", "^", "mod")
+                    val isAccent = fn in setOf("(", ")", "π", "e", "xʸ", "mod")
                     CalculatorButton(
                         symbol = fn,
                         modifier = Modifier.weight(1f),
-                        height = 42.dp,
+                        height = 38.dp,
                         shape = RoundedCornerShape(10.dp),
                         backgroundColor = extColors.scientificKey,
-                        contentColor = if (isConstOrBinary) {
+                        contentColor = if (isAccent) {
                             extColors.technicalAccent
                         } else {
                             MaterialTheme.colorScheme.onSurface
@@ -574,8 +576,7 @@ private fun MemoryStrip(
             "MC" to CalculatorAction.MemoryClear,
             "MR" to CalculatorAction.MemoryRecall,
             "M+" to CalculatorAction.MemoryAdd,
-            "M-" to CalculatorAction.MemorySubtract,
-            "1/x" to CalculatorAction.ScientificFunction("inv")
+            "M-" to CalculatorAction.MemorySubtract
         )
         items.forEach { (symbol, action) ->
             val highlight = (symbol == "MR" || symbol == "MC") && hasMemory

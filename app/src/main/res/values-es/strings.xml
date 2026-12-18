@@ -41,6 +41,8 @@
     <!-- Calculator -->
     <string name="calc_subtitle_scientific">MODO CIENTÍFICO</string>
     <string name="calc_subtitle_standard">ESTÁNDAR</string>
+    <string name="calc_scientific_toggle_label">Científica</string>
+    <string name="cd_calc_scientific_toggle">Alternar panel de calculadora científica</string>
     <string name="cd_calc_history">Historial de cálculos</string>
     <string name="calc_memory_badge">M %1$s</string>
     <string name="calc_history_subtitle">Toca una operación para reutilizar el resultado</string>
@@ -652,6 +654,7 @@
     <string name="settings_about_license_button">Licencia (GPL-3.0)</string>
     <string name="settings_about_third_party_button">Licencias de terceros</string>
     <string name="settings_about_source_button">Código fuente</string>
+    <string name="settings_about_privacy_button">Política de privacidad</string>
     <string name="settings_about_gpl_dialog_body">Copyright (C) 2026 %1$s\n\nCalcSuits es software libre: puedes redistribuirlo y/o modificarlo bajo los términos de la Licencia Pública General de GNU publicada por la Free Software Foundation, ya sea la versión 3 de la Licencia o (a tu elección) cualquier versión posterior.\n\nEste programa se distribuye con la esperanza de que sea útil, pero SIN GARANTÍA ALGUNA; sin siquiera la garantía implícita de COMERCIABILIDAD o IDONEIDAD PARA UN PROPÓSITO PARTICULAR. Consulta la Licencia Pública General de GNU para más detalles.</string>
     <string name="settings_about_view_full_license">Ver licencia completa</string>
     <string name="settings_about_third_party_dialog_body">Bibliotecas (Apache License 2.0 — compatible con GPL-3.0):\n• Jetpack Compose y Material 3\n• AndroidX Core, AppCompat, Lifecycle y Navigation\n• Dagger Hilt\n• Jetpack Room y DataStore\n• Retrofit, OkHttp, Okio y Gson\n• Kotlin Standard Library y Coroutines\n\nFuentes tipográficas (SIL Open Font License 1.1):\n• JetBrains Mono — Copyright 2020 The JetBrains Mono Project Authors\n• Space Grotesk — Copyright 2020 The Space Grotesk Project Authors\nLas fuentes conservan su licencia SIL OFL 1.1 y no pueden venderse por separado.\n\nDatos de tasas de cambio:\n• ExchangeRate-API (open.er-api.com) — Tasas por ExchangeRate-API (https://www.exchangerate-api.com)</string>

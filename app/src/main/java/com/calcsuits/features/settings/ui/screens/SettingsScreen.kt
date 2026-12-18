@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.AlertDialog
@@ -98,6 +99,7 @@ import kotlin.math.roundToInt
 
 private const val AUTHOR_NAME = "Victor R. Lopez"
 private const val SOURCE_REPO_URL = "https://github.com/victorlpz3293/CalcSuits"
+private const val PRIVACY_POLICY_URL = "https://github.com/victorlpz3293/CalcSuits/blob/main/PRIVACY.md"
 private const val GPL_V3_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
 
 private enum class AppLanguageOption(
@@ -519,6 +521,13 @@ fun SettingsScreen(
                         trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
                         onClick = { runCatching { uriHandler.openUri(SOURCE_REPO_URL) } },
                         modifier = Modifier.testTag("settings_about_source_button")
+                    )
+                    AboutActionButton(
+                        icon = Icons.Default.Policy,
+                        label = stringResource(R.string.settings_about_privacy_button),
+                        trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        onClick = { runCatching { uriHandler.openUri(PRIVACY_POLICY_URL) } },
+                        modifier = Modifier.testTag("settings_about_privacy_button")
                     )
                 }
             }

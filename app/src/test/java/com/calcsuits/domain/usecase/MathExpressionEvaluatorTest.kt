@@ -65,13 +65,26 @@ class MathExpressionEvaluatorTest {
     }
 
     @Test
-    fun percentSymbolActsAsBinaryModuloAndRejectsUnaryUsage() {
+    fun percentSymbolSupportsBinaryModuloAndPostfixPercentage() {
+        // Binary modulo
         assertEquals("1", evaluator.evaluate("10 % 3").stripTrailingZeros().toPlainString())
         assertEquals("2.5", evaluator.evaluate("7.5 % 5").stripTrailingZeros().toPlainString())
-
         assertMathError(MathError.ModuloByZero) { evaluator.evaluate("10 % 0") }
         assertMathError(MathError.ModuloByZero) { evaluator.evaluate("10 mod 0") }
-        assertMathError(MathError.MissingOperands("%")) { evaluator.evaluate("50%") }
+
+        // Postfix percentage semantics
+        assertEquals("0.5", evaluator.evaluate("50%").stripTrailingZeros().toPlainString())
+        assertEquals("55", evaluator.evaluate("50+10%").stripTrailingZeros().toPlainString())
+        assertEquals("20", evaluator.evaluate("200×10%").stripTrailingZeros().toPlainString())
+        assertEquals("180", evaluator.evaluate("200−10%").stripTrailingZeros().toPlainString())
+        assertEquals("2000", evaluator.evaluate("200÷10%").stripTrailingZeros().toPlainString())
+        assertEquals("0.55", evaluator.evaluate("50%+10%").stripTrailingZeros().toPlainString())
+        assertEquals("1.2", evaluator.evaluate("(100+20)%").stripTrailingZeros().toPlainString())
+        assertEquals("220", evaluator.evaluate("200+(5+5)%").stripTrailingZeros().toPlainString())
+
+        // Invalid percentage without operand
+        assertMathError(MathError.MissingOperand("%")) { evaluator.evaluate("%") }
+        assertMathError(MathError.MissingOperand("%")) { evaluator.evaluate("50+%") }
     }
 
     @Test
@@ -154,6 +167,17 @@ class MathExpressionEvaluatorTest {
         assertEquals("-12", evaluator.evaluate("-2^2*3").stripTrailingZeros().toPlainString())
         assertEquals("-18", evaluator.evaluate("2*-3^2").stripTrailingZeros().toPlainString())
         assertEquals("-2", evaluator.evaluate("-2!").stripTrailingZeros().toPlainString())
+    }
+
+    @Test
+    fun fullPemdasHierarchyAndUnicodeSymbolsEvaluateAccurately() {
+        assertEquals("14", evaluator.evaluate("2+3×4").stripTrailingZeros().toPlainString())
+        assertEquals("4", evaluator.evaluate("10−2×3").stripTrailingZeros().toPlainString())
+        assertEquals("2", evaluator.evaluate("100÷10÷5").stripTrailingZeros().toPlainString())
+        assertEquals("3", evaluator.evaluate("4(2−5)²÷2+5−20").stripTrailingZeros().toPlainString())
+        assertEquals("-4", evaluator.evaluate("−2²").stripTrailingZeros().toPlainString())
+        assertEquals("512", evaluator.evaluate("2^3^2").stripTrailingZeros().toPlainString())
+        assertEquals("-6", evaluator.evaluate("2×−3").stripTrailingZeros().toPlainString())
     }
 
     private fun assertMathError(expected: MathError, block: () -> Unit) {

@@ -47,7 +47,10 @@ class CalculatorViewModel @Inject constructor(
 ) : ViewModel() {
     private val _state = MutableStateFlow(CalculatorState())
     val state = _state.asStateFlow()
-    private val mathContext = MathContext(16, RoundingMode.HALF_UP)
+
+    private val internalContext = MathContext(CalculateExpressionUseCase.INTERNAL_PRECISION, RoundingMode.HALF_UP)
+    private var exactResultAnchor: Pair<String, BigDecimal>? = null
+    private var memoryValue: BigDecimal = BigDecimal.ZERO
 
     init {
         repository.getHistory().onEach { historyList ->
@@ -59,13 +62,24 @@ class CalculatorViewModel @Inject constructor(
         }.launchIn(viewModelScope)
 
         repository.getSettings().onEach { settings ->
-            _state.update {
-                it.copy(
+            _state.update { current ->
+                val updatedMemory = calculateUseCase.formatResult(memoryValue, settings.decimalPrecision)
+                val anchor = exactResultAnchor
+                val updatedExpression = if (current.justCalculated && anchor != null) {
+                    val reformatted = calculateUseCase.formatResult(anchor.second, settings.decimalPrecision)
+                    exactResultAnchor = reformatted to anchor.second
+                    reformatted
+                } else {
+                    current.expression
+                }
+                current.copy(
+                    expression = updatedExpression,
+                    memory = updatedMemory,
                     isScientificExpanded = settings.isScientificExpanded,
                     useRadians = settings.useRadians,
                     hapticEnabled = settings.hapticEnabled,
                     decimalPrecision = settings.decimalPrecision
-                )
+                ).withLivePreview()
             }
         }.launchIn(viewModelScope)
     }
@@ -79,21 +93,23 @@ class CalculatorViewModel @Inject constructor(
             is CalculatorAction.Operation -> enterOperation(action.operation)
             CalculatorAction.Calculate -> performCalculation()
             CalculatorAction.ToggleSign -> toggleSign()
-            CalculatorAction.Percentage -> performPercentage()
-            CalculatorAction.SquareRoot -> performScientificUnary("sqrt")
-            CalculatorAction.Square -> performScientificUnary("pow2")
-            is CalculatorAction.ScientificFunction -> performScientificUnary(action.function)
+            CalculatorAction.Percentage -> enterPercentage()
+            CalculatorAction.SquareRoot -> enterScientificFunction("sqrt")
+            CalculatorAction.Square -> enterSquare()
+            CalculatorAction.OpenParenthesis -> enterOpenParenthesis()
+            CalculatorAction.CloseParenthesis -> enterCloseParenthesis()
+            is CalculatorAction.ScientificFunction -> enterScientificFunction(action.function)
             is CalculatorAction.Constant -> enterConstant(action.symbol)
             CalculatorAction.ToggleScientific -> toggleScientific()
             CalculatorAction.ToggleAngleUnit -> toggleAngleUnit()
-            CalculatorAction.MemoryAdd -> updateMemory(true)
-            CalculatorAction.MemorySubtract -> updateMemory(false)
+            CalculatorAction.MemoryAdd -> updateMemory(add = true)
+            CalculatorAction.MemorySubtract -> updateMemory(add = false)
             CalculatorAction.MemoryRecall -> recallMemory()
-            CalculatorAction.MemoryClear -> _state.update { it.copy(memory = "0") }
+            CalculatorAction.MemoryClear -> clearMemory()
             is CalculatorAction.PasteFromClipboard -> pasteNumber(action.content)
             CalculatorAction.ClearHistory -> clearHistory()
             is CalculatorAction.ReuseHistoryResult -> reuseResult(action.result)
-            else -> Unit
+            is CalculatorAction.CopyToClipboard -> Unit
         }
     }
 
@@ -108,11 +124,10 @@ class CalculatorViewModel @Inject constructor(
     }
 
     private fun clearAll() {
+        exactResultAnchor = null
         _state.update {
             it.copy(
-                number1 = "",
-                number2 = "",
-                operation = null,
+                expression = "",
                 previousExpression = "",
                 livePreview = "",
                 errorMessage = null,
@@ -122,74 +137,249 @@ class CalculatorViewModel @Inject constructor(
     }
 
     private fun enterNumber(number: Int) {
+        val digit = number.toString()
         _state.update { current ->
-            val resetState = if (current.errorMessage != null || (current.justCalculated && current.operation == null)) {
-                current.copy(number1 = "", number2 = "", operation = null, previousExpression = "", errorMessage = null, justCalculated = false)
-            } else {
-                current.copy(errorMessage = null)
+            val reset = current.errorMessage != null || current.justCalculated
+            if (reset) exactResultAnchor = null
+            val base = if (reset) "" else current.expression
+            val prevExpr = if (reset) "" else current.previousExpression
+
+            val updatedExpr = when {
+                isCurrentNumberZero(base) -> base.dropLast(1) + digit
+                canAppend(base, digit) -> base + digit
+                else -> base
             }
-            val updated = if (resetState.operation == null) {
-                val base = if (resetState.number1 == "0") "" else resetState.number1
-                if (base.length >= 15) resetState else resetState.copy(number1 = base + number)
-            } else {
-                val base = if (resetState.number2 == "0") "" else resetState.number2
-                if (base.length >= 15) resetState else resetState.copy(number2 = base + number)
-            }
-            updated.withLivePreview()
+            current.copy(
+                expression = updatedExpr,
+                previousExpression = prevExpr,
+                errorMessage = null,
+                justCalculated = false
+            ).withLivePreview()
         }
     }
 
-    private fun enterConstant(symbol: String) {
-        val value = calculateUseCase.constantValue(symbol, _state.value.decimalPrecision)
+    private fun enterDecimal() {
         _state.update { current ->
-            val updated = if (current.operation == null) {
-                current.copy(number1 = value, errorMessage = null, justCalculated = false)
-            } else {
-                current.copy(number2 = value, errorMessage = null, justCalculated = false)
+            val reset = current.errorMessage != null || current.justCalculated
+            if (reset) exactResultAnchor = null
+            val base = if (reset) "" else current.expression
+            val prevExpr = if (reset) "" else current.previousExpression
+
+            val segment = trailingNumberSegment(base)
+            if (segment.contains('.')) return@update current
+
+            val addition = when {
+                base.isEmpty() || endsWithOperatorOrOpenParen(base) -> "0."
+                endsWithNonDigitValue(base) -> return@update current
+                else -> "."
             }
-            updated.withLivePreview()
+            if (!canAppend(base, addition)) return@update current
+
+            current.copy(
+                expression = base + addition,
+                previousExpression = prevExpr,
+                errorMessage = null,
+                justCalculated = false
+            ).withLivePreview()
         }
     }
 
     private fun enterOperation(operation: CalculatorOperation) {
-        val current = _state.value
-        if (current.errorMessage != null) return
-        if (current.number1.isBlank()) {
-            if (operation == CalculatorOperation.Subtract) {
-                _state.update { it.copy(number1 = "-", justCalculated = false) }
-            } else {
-                _state.update { it.copy(number1 = "0", operation = operation, justCalculated = false) }
+        _state.update { current ->
+            if (current.errorMessage != null) return@update current
+            val expr = current.expression
+            val token = operationToken(operation)
+
+            val updatedExpr = when {
+                expr.isEmpty() -> {
+                    if (operation == CalculatorOperation.Subtract) "-" else "0$token"
+                }
+                expr == "-" || expr.endsWith("(-") -> return@update current
+                expr.endsWith("(") -> {
+                    if (operation == CalculatorOperation.Subtract) {
+                        if (!canAppend(expr, "-")) return@update current
+                        "$expr-"
+                    } else {
+                        return@update current
+                    }
+                }
+                endsWithOperatorFollowedByUnaryMinus(expr) -> {
+                    if (operation == CalculatorOperation.Subtract) {
+                        return@update current
+                    }
+                    val withoutUnary = expr.dropLast(1)
+                    val withoutOp = stripTrailingBinaryOperator(withoutUnary)
+                    if (!canAppend(withoutOp, token)) return@update current
+                    withoutOp + token
+                }
+                endsWithBinaryOperator(expr) -> {
+                    if (operation == CalculatorOperation.Subtract && allowsTrailingUnaryMinus(expr)) {
+                        if (!canAppend(expr, "-")) return@update current
+                        "$expr-"
+                    } else if (operation == CalculatorOperation.Subtract && expr.endsWith("-")) {
+                        return@update current
+                    } else {
+                        val stripped = stripTrailingBinaryOperator(expr)
+                        if (!canAppend(stripped, token)) return@update current
+                        stripped + token
+                    }
+                }
+                expr.endsWith(".") -> {
+                    val stripped = expr.dropLast(1)
+                    if (!canAppend(stripped, token)) return@update current
+                    stripped + token
+                }
+                else -> {
+                    if (!canAppend(expr, token)) return@update current
+                    expr + token
+                }
+            }
+
+            current.copy(
+                expression = updatedExpr,
+                errorMessage = null,
+                justCalculated = false
+            ).withLivePreview()
+        }
+    }
+
+    private fun enterPercentage() {
+        _state.update { current ->
+            if (current.errorMessage != null) return@update current
+            val expr = current.expression
+            if (!endsWithValue(expr) || expr.endsWith("%")) return@update current
+            if (!canAppend(expr, "%")) return@update current
+
+            current.copy(
+                expression = "$expr%",
+                errorMessage = null,
+                justCalculated = false
+            ).withLivePreview()
+        }
+    }
+
+    private fun enterSquare() {
+        _state.update { current ->
+            if (current.errorMessage != null) return@update current
+            val expr = current.expression
+            if (!endsWithValue(expr)) return@update current
+            if (!canAppend(expr, "²")) return@update current
+
+            current.copy(
+                expression = "$expr²",
+                errorMessage = null,
+                justCalculated = false
+            ).withLivePreview()
+        }
+    }
+
+    private fun enterOpenParenthesis() {
+        _state.update { current ->
+            val reset = current.errorMessage != null || current.justCalculated
+            if (reset) exactResultAnchor = null
+            val base = if (reset) "" else current.expression.removeSuffix(".")
+            val prevExpr = if (reset) "" else current.previousExpression
+            if (!canAppend(base, "(")) return@update current
+
+            current.copy(
+                expression = "$base(",
+                previousExpression = prevExpr,
+                errorMessage = null,
+                justCalculated = false
+            ).withLivePreview()
+        }
+    }
+
+    private fun enterCloseParenthesis() {
+        _state.update { current ->
+            if (current.errorMessage != null || current.justCalculated) return@update current
+            val expr = current.expression
+            if (openParenthesesCount(expr) <= 0 || !endsWithValue(expr)) return@update current
+            if (!canAppend(expr, ")")) return@update current
+
+            current.copy(
+                expression = "$expr)",
+                errorMessage = null
+            ).withLivePreview()
+        }
+    }
+
+    private fun enterScientificFunction(function: String) {
+        if (function == "fact") {
+            _state.update { current ->
+                if (current.errorMessage != null) return@update current
+                val expr = current.expression
+                if (!endsWithValue(expr) || expr.endsWith("!")) return@update current
+                if (!canAppend(expr, "!")) return@update current
+
+                current.copy(
+                    expression = "$expr!",
+                    errorMessage = null,
+                    justCalculated = false
+                ).withLivePreview()
             }
             return
         }
-        if (current.number1 == "-") return
-        if (current.number2.isNotBlank()) {
-            performCalculation()
+
+        val token = when (function) {
+            "sqrt", "√" -> "√("
+            "inv" -> "1÷("
+            else -> "$function("
         }
-        _state.update {
-            if (it.errorMessage != null) it
-            else it.copy(operation = operation, justCalculated = false).withLivePreview()
+        _state.update { current ->
+            val reset = current.errorMessage != null || current.justCalculated
+            if (reset) exactResultAnchor = null
+            val base = if (reset) "" else current.expression.removeSuffix(".")
+            val prevExpr = if (reset) "" else current.previousExpression
+            val addition = if (function == "inv" && endsWithValue(base)) "×$token" else token
+            if (!canAppend(base, addition)) return@update current
+
+            current.copy(
+                expression = base + addition,
+                previousExpression = prevExpr,
+                errorMessage = null,
+                justCalculated = false
+            ).withLivePreview()
+        }
+    }
+
+    private fun enterConstant(symbol: String) {
+        val token = if (symbol == "pi") "π" else symbol
+        _state.update { current ->
+            val reset = current.errorMessage != null || current.justCalculated
+            if (reset) exactResultAnchor = null
+            val base = if (reset) "" else current.expression.removeSuffix(".")
+            val prevExpr = if (reset) "" else current.previousExpression
+            if (!canAppend(base, token)) return@update current
+
+            current.copy(
+                expression = base + token,
+                previousExpression = prevExpr,
+                errorMessage = null,
+                justCalculated = false
+            ).withLivePreview()
         }
     }
 
     private fun performCalculation() {
         val current = _state.value
-        if (current.number1.isBlank() || current.number2.isBlank() || current.operation == null) return
+        val displayExpr = current.expression.trim()
+        if (displayExpr.isBlank()) return
 
-        val displayExpr = "${current.number1} ${current.operation.symbol} ${current.number2}"
-        calculateUseCase.invoke(
-            number1 = current.number1,
-            number2 = current.number2,
-            operation = current.operation,
-            maxDecimals = current.decimalPrecision
+        val evalExpr = resolveForEvaluation(displayExpr)
+        calculateUseCase.evaluateBigDecimal(
+            expression = evalExpr,
+            useRadians = current.useRadians
         ).fold(
-            onSuccess = { result ->
-                viewModelScope.launch { repository.saveHistory(displayExpr, result) }
+            onSuccess = { exactResult ->
+                val formatted = calculateUseCase.formatResult(exactResult, current.decimalPrecision)
+                exactResultAnchor = formatted to exactResult
+                if (shouldSaveToHistory(displayExpr)) {
+                    viewModelScope.launch { repository.saveHistory(displayExpr, formatted) }
+                }
                 _state.update {
                     it.copy(
-                        number1 = result,
-                        number2 = "",
-                        operation = null,
+                        expression = formatted,
                         previousExpression = "$displayExpr =",
                         livePreview = "",
                         errorMessage = null,
@@ -200,10 +390,6 @@ class CalculatorViewModel @Inject constructor(
             onFailure = { error ->
                 _state.update {
                     it.copy(
-                        number1 = "",
-                        number2 = "",
-                        operation = null,
-                        previousExpression = displayExpr,
                         livePreview = "",
                         errorMessage = error.toMathUiText(MathError.CalculationError),
                         justCalculated = false
@@ -213,191 +399,292 @@ class CalculatorViewModel @Inject constructor(
         )
     }
 
-    private fun performScientificUnary(function: String) {
-        val current = _state.value
-        val numberToProcess = when {
-            current.errorMessage != null -> return
-            current.operation != null -> current.number2.ifBlank { return }
-            else -> current.number1.ifBlank { "0" }
-        }
-
-        val result = if (function == "pow2") {
-            runCatching {
-                val sq = BigDecimal(numberToProcess).pow(2, mathContext)
-                calculateUseCase.formatResult(sq, current.decimalPrecision)
-            }
-        } else {
-            calculateUseCase.calculateUnary(
-                number = numberToProcess,
-                function = function,
-                useRadians = current.useRadians,
-                maxDecimals = current.decimalPrecision
-            )
-        }
-
-        result.fold(
-            onSuccess = { value ->
-                val exprLabel = when (function) {
-                    "sqrt" -> "√($numberToProcess)"
-                    "pow2" -> "($numberToProcess)²"
-                    "fact" -> "($numberToProcess)!"
-                    "inv" -> "1/($numberToProcess)"
-                    else -> "$function($numberToProcess)"
-                }
-                viewModelScope.launch { repository.saveHistory(exprLabel, value) }
-                _state.update {
-                    val updated = if (it.operation == null) {
-                        it.copy(
-                            number1 = value,
-                            previousExpression = "$exprLabel =",
-                            errorMessage = null,
-                            justCalculated = true
-                        )
-                    } else {
-                        it.copy(number2 = value, errorMessage = null)
-                    }
-                    updated.withLivePreview()
-                }
-            },
-            onFailure = { error ->
-                _state.update {
-                    it.copy(
-                        livePreview = "",
-                        errorMessage = error.toMathUiText(MathError.InvalidOperation),
-                        justCalculated = false
-                    )
-                }
-            }
-        )
-    }
-
-    private fun enterDecimal() {
-        _state.update { current ->
-            val baseState = if (current.errorMessage != null || (current.justCalculated && current.operation == null)) {
-                current.copy(number1 = "", number2 = "", operation = null, previousExpression = "", errorMessage = null, justCalculated = false)
-            } else current
-
-            val updated = if (baseState.operation == null) {
-                when {
-                    baseState.number1.isBlank() -> baseState.copy(number1 = "0.")
-                    baseState.number1 == "-" -> baseState.copy(number1 = "-0.")
-                    !baseState.number1.contains('.') -> baseState.copy(number1 = baseState.number1 + '.')
-                    else -> baseState
-                }
-            } else {
-                when {
-                    baseState.number2.isBlank() -> baseState.copy(number2 = "0.")
-                    baseState.number2 == "-" -> baseState.copy(number2 = "-0.")
-                    !baseState.number2.contains('.') -> baseState.copy(number2 = baseState.number2 + '.')
-                    else -> baseState
-                }
-            }
-            updated.withLivePreview()
-        }
-    }
-
     private fun performDeletion() {
+        exactResultAnchor = null
         _state.update { current ->
             if (current.errorMessage != null) {
-                return@update current.copy(errorMessage = null, number1 = "", number2 = "", operation = null, livePreview = "")
+                return@update current.copy(errorMessage = null).withLivePreview()
             }
-            val updated = when {
-                current.number2.isNotBlank() -> current.copy(number2 = current.number2.dropLast(1))
-                current.operation != null -> current.copy(operation = null)
-                current.number1.isNotBlank() -> current.copy(number1 = current.number1.dropLast(1), justCalculated = false)
-                else -> current
+            val expr = current.expression
+            if (expr.isEmpty()) return@update current
+
+            val updatedExpr = when {
+                expr.endsWith(MODULO_TOKEN) -> expr.dropLast(MODULO_TOKEN.length)
+                else -> {
+                    val matchedFn = FUNCTION_PREFIXES.firstOrNull { expr.endsWith(it) }
+                    if (matchedFn != null) {
+                        expr.dropLast(matchedFn.length)
+                    } else {
+                        expr.dropLast(1)
+                    }
+                }
             }
-            updated.withLivePreview()
+            current.copy(
+                expression = updatedExpr,
+                justCalculated = false
+            ).withLivePreview()
         }
     }
 
     private fun toggleSign() {
         _state.update { current ->
             if (current.errorMessage != null) return@update current
-            val updated = if (current.operation == null && current.number1.isNotBlank()) {
-                current.copy(
-                    number1 = if (current.number1.startsWith('-')) current.number1.drop(1) else "-${current.number1}",
-                    justCalculated = false
-                )
-            } else if (current.number2.isNotBlank()) {
-                current.copy(
-                    number2 = if (current.number2.startsWith('-')) current.number2.drop(1) else "-${current.number2}"
-                )
-            } else current
-            updated.withLivePreview()
-        }
-    }
-
-    private fun performPercentage() {
-        _state.update { current ->
-            if (current.errorMessage != null) return@update current
-            val updated = if (current.operation != null && current.number2.isNotBlank()) {
-                val n1 = current.number1.toBigDecimalOrNull() ?: return@update current
-                val n2 = current.number2.toBigDecimalOrNull() ?: return@update current
-                val pct = when (current.operation) {
-                    CalculatorOperation.Add, CalculatorOperation.Subtract ->
-                        n1.multiply(n2, mathContext).divide(BigDecimal("100"), mathContext)
-                    else ->
-                        n2.divide(BigDecimal("100"), mathContext)
+            val expr = current.expression
+            if (expr.isEmpty()) {
+                return@update current.copy(expression = "-", justCalculated = false)
+            }
+            if (expr == "-") {
+                exactResultAnchor = null
+                return@update current.copy(expression = "", justCalculated = false)
+            }
+            if (current.justCalculated) {
+                val anchor = exactResultAnchor
+                if (anchor != null && anchor.second.compareTo(BigDecimal.ZERO) == 0) {
+                    return@update current
                 }
-                current.copy(number2 = calculateUseCase.formatResult(pct, current.decimalPrecision))
-            } else if (current.number1.isNotBlank()) {
-                val n1 = current.number1.toBigDecimalOrNull() ?: return@update current
-                val pct = n1.divide(BigDecimal("100"), mathContext)
-                current.copy(number1 = calculateUseCase.formatResult(pct, current.decimalPrecision), justCalculated = false)
-            } else current
-            updated.withLivePreview()
+                val toggled = if (expr.startsWith("-")) expr.drop(1) else "-$expr"
+                if (anchor != null) {
+                    exactResultAnchor = toggled to anchor.second.negate(internalContext)
+                }
+                return@update current.copy(
+                    expression = toggled,
+                    justCalculated = false
+                ).withLivePreview()
+            }
+
+            exactResultAnchor = null
+            val updatedExpr = toggleLastOperandSign(expr) ?: return@update current
+            if (updatedExpr.length > MAX_EXPRESSION_LENGTH) return@update current
+            current.copy(
+                expression = updatedExpr,
+                justCalculated = false
+            ).withLivePreview()
         }
     }
 
     private fun updateMemory(add: Boolean) {
         val current = _state.value
-        val value = current.number2.ifBlank { current.number1 }.toBigDecimalOrNull() ?: return
-        val memory = current.memory.toBigDecimalOrNull() ?: BigDecimal.ZERO
-        val result = if (add) memory.add(value, mathContext) else memory.subtract(value, mathContext)
-        _state.update { it.copy(memory = calculateUseCase.formatResult(result, current.decimalPrecision)) }
+        if (current.errorMessage != null || current.expression.isBlank()) return
+
+        val value = if (current.justCalculated && exactResultAnchor?.first == current.expression) {
+            exactResultAnchor?.second
+        } else {
+            calculateUseCase.evaluateBigDecimal(
+                expression = resolveForEvaluation(current.expression),
+                useRadians = current.useRadians
+            ).getOrNull()
+        } ?: return
+
+        memoryValue = if (add) {
+            memoryValue.add(value, internalContext)
+        } else {
+            memoryValue.subtract(value, internalContext)
+        }
+        _state.update {
+            it.copy(memory = calculateUseCase.formatResult(memoryValue, current.decimalPrecision))
+        }
     }
 
     private fun recallMemory() {
         _state.update { current ->
-            val updated = if (current.operation == null) {
-                current.copy(number1 = current.memory, errorMessage = null, justCalculated = false)
-            } else {
-                current.copy(number2 = current.memory, errorMessage = null)
+            val formatted = calculateUseCase.formatResult(memoryValue, current.decimalPrecision)
+            val reset = current.errorMessage != null || current.justCalculated || current.expression.isEmpty()
+            val updatedExpr = when {
+                reset -> {
+                    exactResultAnchor = formatted to memoryValue
+                    formatted
+                }
+                endsWithOperatorOrOpenParen(current.expression) -> {
+                    if (!canAppend(current.expression, formatted)) return@update current
+                    current.expression + formatted
+                }
+                else -> {
+                    val addition = "×$formatted"
+                    if (!canAppend(current.expression, addition)) return@update current
+                    current.expression + addition
+                }
             }
-            updated.withLivePreview()
+            current.copy(
+                expression = updatedExpr,
+                previousExpression = if (reset) "" else current.previousExpression,
+                errorMessage = null,
+                justCalculated = false
+            ).withLivePreview()
         }
+    }
+
+    private fun clearMemory() {
+        memoryValue = BigDecimal.ZERO
+        _state.update { it.copy(memory = "0") }
     }
 
     private fun reuseResult(result: String) {
         val cleaned = result.trim()
-        if (cleaned.toBigDecimalOrNull() == null) return
+        val parsed = cleaned.toBigDecimalOrNull() ?: return
         _state.update { current ->
-            val updated = if (current.operation == null) {
-                current.copy(number1 = cleaned, errorMessage = null, justCalculated = false)
-            } else {
-                current.copy(number2 = cleaned, errorMessage = null)
+            val reset = current.errorMessage != null || current.justCalculated || current.expression.isEmpty()
+            val updatedExpr = when {
+                reset -> {
+                    exactResultAnchor = cleaned to parsed
+                    cleaned
+                }
+                endsWithOperatorOrOpenParen(current.expression) -> {
+                    if (!canAppend(current.expression, cleaned)) return@update current
+                    current.expression + cleaned
+                }
+                else -> {
+                    val addition = "×$cleaned"
+                    if (!canAppend(current.expression, addition)) return@update current
+                    current.expression + addition
+                }
             }
-            updated.withLivePreview()
+            current.copy(
+                expression = updatedExpr,
+                previousExpression = if (reset) "" else current.previousExpression,
+                errorMessage = null,
+                justCalculated = false
+            ).withLivePreview()
         }
     }
 
     private fun pasteNumber(content: String) {
-        val cleaned = content.trim().filter { it.isDigit() || it == '.' || it == '-' }
+        val cleaned = content.trim().filter { it.isDigit() || it == '.' || it == '-' || it == 'E' || it == 'e' || it == '+' }
         if (cleaned.toBigDecimalOrNull() == null) return
         reuseResult(cleaned)
     }
 
     private fun CalculatorState.withLivePreview(): CalculatorState {
-        if (number1.isBlank() || number2.isBlank() || operation == null) {
+        if (errorMessage != null || justCalculated || expression.isBlank() || !isPreviewableExpression(expression)) {
             return copy(livePreview = "")
         }
-        val preview = calculateUseCase.invoke(
-            number1 = number1,
-            number2 = number2,
-            operation = operation,
+        val evalExpr = resolveForEvaluation(expression)
+        val preview = calculateUseCase.evaluate(
+            expression = evalExpr,
+            useRadians = useRadians,
             maxDecimals = decimalPrecision
         ).getOrNull().orEmpty()
         return copy(livePreview = preview)
+    }
+
+    private fun resolveForEvaluation(expr: String): String {
+        val anchor = exactResultAnchor ?: return expr
+        if (!expr.startsWith(anchor.first)) return expr
+        val boundaryChar = expr.getOrNull(anchor.first.length)
+        if (boundaryChar != null && (boundaryChar.isDigit() || boundaryChar == '.')) {
+            return expr
+        }
+        return anchor.second.stripTrailingZeros().toPlainString() + expr.substring(anchor.first.length)
+    }
+
+    private fun isPreviewableExpression(expr: String): Boolean {
+        if (expr.toBigDecimalOrNull() != null) return false
+        return expr.any { it in "+-×÷^%²!()πe√" || it.isLetter() }
+    }
+
+    private fun shouldSaveToHistory(expr: String): Boolean =
+        isPreviewableExpression(expr)
+
+    private fun operationToken(operation: CalculatorOperation): String = when (operation) {
+        CalculatorOperation.Modulo -> MODULO_TOKEN
+        else -> operation.symbol
+    }
+
+    private fun canAppend(current: String, addition: String): Boolean =
+        current.length + addition.length <= MAX_EXPRESSION_LENGTH
+
+    private fun endsWithValue(expr: String): Boolean {
+        if (expr.isEmpty()) return false
+        val last = expr.last()
+        return last.isDigit() || last == ')' || last == 'π' || last == 'e' || last == '²' || last == '!' || last == '%'
+    }
+
+    private fun endsWithNonDigitValue(expr: String): Boolean {
+        if (expr.isEmpty()) return false
+        val last = expr.last()
+        return last == ')' || last == 'π' || last == 'e' || last == '²' || last == '!' || last == '%'
+    }
+
+    private fun endsWithBinaryOperator(expr: String): Boolean =
+        expr.endsWith(MODULO_TOKEN) || expr.lastOrNull() in setOf('+', '-', '×', '÷', '^')
+
+    private fun endsWithOperatorOrOpenParen(expr: String): Boolean =
+        expr.endsWith("(") || endsWithBinaryOperator(expr)
+
+    private fun endsWithOperatorFollowedByUnaryMinus(expr: String): Boolean =
+        expr.endsWith("×-") || expr.endsWith("÷-") || expr.endsWith("^-") || expr.endsWith("${MODULO_TOKEN}-")
+
+    private fun allowsTrailingUnaryMinus(expr: String): Boolean =
+        expr.endsWith("×") || expr.endsWith("÷") || expr.endsWith("^") || expr.endsWith(MODULO_TOKEN)
+
+    private fun stripTrailingBinaryOperator(expr: String): String =
+        if (expr.endsWith(MODULO_TOKEN)) expr.dropLast(MODULO_TOKEN.length) else expr.dropLast(1)
+
+    private fun openParenthesesCount(expr: String): Int =
+        expr.count { it == '(' } - expr.count { it == ')' }
+
+    private fun trailingNumberSegment(expr: String): String {
+        var idx = expr.length
+        while (idx > 0 && (expr[idx - 1].isDigit() || expr[idx - 1] == '.')) {
+            idx--
+        }
+        return expr.substring(idx)
+    }
+
+    private fun isCurrentNumberZero(expr: String): Boolean {
+        if (!expr.endsWith("0")) return false
+        val segment = trailingNumberSegment(expr)
+        return segment == "0"
+    }
+
+    private fun toggleLastOperandSign(expr: String): String? {
+        // Check if expression ends with a numeric literal or constant
+        var start = expr.length
+        if (expr.endsWith("π") || (expr.endsWith("e") && !expr.endsWith("ee") && expr.getOrNull(expr.length - 2)?.isLetter() != true)) {
+            start = expr.length - 1
+        } else {
+            while (start > 0 && (expr[start - 1].isDigit() || expr[start - 1] == '.')) {
+                start--
+            }
+        }
+
+        if (start == expr.length) {
+            return when {
+                expr.endsWith("(-") -> expr.dropLast(1)
+                endsWithOperatorFollowedByUnaryMinus(expr) -> expr.dropLast(1)
+                expr.endsWith("(") || allowsTrailingUnaryMinus(expr) -> "$expr-"
+                expr.endsWith("+") -> expr.dropLast(1) + "-"
+                expr.endsWith("-") -> expr.dropLast(1) + "+"
+                else -> null
+            }
+        }
+
+        val prefix = expr.substring(0, start)
+        val operand = expr.substring(start)
+        return when {
+            prefix.isEmpty() -> "-$operand"
+            prefix == "-" -> operand
+            prefix.endsWith("-") -> {
+                val beforeMinus = prefix.dropLast(1)
+                if (beforeMinus.endsWith("(") || allowsTrailingUnaryMinus(beforeMinus)) {
+                    beforeMinus + operand
+                } else {
+                    "$beforeMinus+$operand"
+                }
+            }
+            prefix.endsWith("+") -> prefix.dropLast(1) + "-$operand"
+            prefix.endsWith("(") || allowsTrailingUnaryMinus(prefix) -> "$prefix-$operand"
+            else -> null
+        }
+    }
+
+    companion object {
+        const val MAX_EXPRESSION_LENGTH = 100
+        private const val MODULO_TOKEN = " mod "
+        private val FUNCTION_PREFIXES = listOf(
+            "asin(", "acos(", "atan(",
+            "sinh(", "cosh(", "tanh(",
+            "sin(", "cos(", "tan(",
+            "log(", "ln(", "exp(", "abs(", "√("
+        )
     }
 }

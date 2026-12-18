@@ -41,6 +41,8 @@
     <!-- Calculator -->
     <string name="calc_subtitle_scientific">SCIENTIFIC MODE</string>
     <string name="calc_subtitle_standard">STANDARD</string>
+    <string name="calc_scientific_toggle_label">Scientific</string>
+    <string name="cd_calc_scientific_toggle">Toggle scientific calculator panel</string>
     <string name="cd_calc_history">Calculation history</string>
     <string name="calc_memory_badge">M %1$s</string>
     <string name="calc_history_subtitle">Tap an operation to reuse the result</string>
@@ -652,6 +654,7 @@
     <string name="settings_about_license_button">License (GPL-3.0)</string>
     <string name="settings_about_third_party_button">Third-party licenses</string>
     <string name="settings_about_source_button">Source code</string>
+    <string name="settings_about_privacy_button">Privacy policy</string>
     <string name="settings_about_gpl_dialog_body">Copyright (C) 2026 %1$s\n\nCalcSuits is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.\n\nThis program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.</string>
     <string name="settings_about_view_full_license">View full license</string>
     <string name="settings_about_third_party_dialog_body">Libraries (Apache License 2.0 — GPL-3.0 compatible):\n• Jetpack Compose &amp; Material 3\n• AndroidX Core, AppCompat, Lifecycle &amp; Navigation\n• Dagger Hilt\n• Jetpack Room &amp; DataStore\n• Retrofit, OkHttp, Okio &amp; Gson\n• Kotlin Standard Library &amp; Coroutines\n\nBundled Fonts (SIL Open Font License 1.1):\n• JetBrains Mono — Copyright 2020 The JetBrains Mono Project Authors\n• Space Grotesk — Copyright 2020 The Space Grotesk Project Authors\nThe fonts remain licensed under SIL OFL 1.1 and may not be sold by themselves.\n\nExchange Rate Data:\n• ExchangeRate-API (open.er-api.com) — Rates by ExchangeRate-API (https://www.exchangerate-api.com)</string>

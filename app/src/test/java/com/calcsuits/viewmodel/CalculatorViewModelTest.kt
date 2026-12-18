@@ -21,7 +21,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -62,18 +64,18 @@ class CalculatorViewModelTest {
         viewModel.onAction(CalculatorAction.MemorySubtract)
         assertEquals("12", viewModel.state.value.memory)
 
-        // Recall into first operand
+        // Recall into fresh expression
         viewModel.onAction(CalculatorAction.Clear)
         viewModel.onAction(CalculatorAction.MemoryRecall)
-        assertEquals("12", viewModel.state.value.number1)
+        assertEquals("12", viewModel.state.value.expression)
 
-        // Recall into second operand and calculate
+        // Recall after operator and calculate
         viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Add))
         viewModel.onAction(CalculatorAction.MemoryRecall)
-        assertEquals("12", viewModel.state.value.number2)
+        assertEquals("12+12", viewModel.state.value.expression)
         assertEquals("24", viewModel.state.value.livePreview)
         viewModel.onAction(CalculatorAction.Calculate)
-        assertEquals("24", viewModel.state.value.number1)
+        assertEquals("24", viewModel.state.value.expression)
 
         // Memory clear
         viewModel.onAction(CalculatorAction.MemoryClear)
@@ -81,34 +83,162 @@ class CalculatorViewModelTest {
     }
 
     @Test
-    fun chainingOperationsCalculatesIntermediateResultsAndStartsFreshOnNewDigit() = runTest {
-        // 2 + 3 × 4 = 20
+    fun standardModeRespectsOperatorPrecedenceLeftToRightDivisionAndSavesFullHistory() = runTest {
+        // 2 + 3 × 4 = 14 (precedence: × before +)
         enterDigits("2")
         viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Add))
         enterDigits("3")
         assertEquals("5", viewModel.state.value.livePreview)
 
         viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Multiply))
-        assertEquals("5", viewModel.state.value.number1)
-        assertEquals("", viewModel.state.value.number2)
-        assertEquals(CalculatorOperation.Multiply, viewModel.state.value.operation)
-
         enterDigits("4")
-        viewModel.onAction(CalculatorAction.Calculate)
-        assertEquals("20", viewModel.state.value.number1)
-        assertNull(viewModel.state.value.operation)
-        assertEquals(2, viewModel.state.value.history.size)
+        assertEquals("2+3×4", viewModel.state.value.expression)
+        assertEquals("14", viewModel.state.value.livePreview)
 
-        // Continuing with an operator uses previous result: 20 - 5 = 15
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("14", viewModel.state.value.expression)
+        assertEquals("2+3×4 =", viewModel.state.value.previousExpression)
+        assertEquals(1, viewModel.state.value.history.size)
+        assertEquals("2+3×4", viewModel.state.value.history.first().expression)
+        assertEquals("14", viewModel.state.value.history.first().result)
+
+        // Continuing with an operator uses previous result: 14 - 5 = 9
         viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Subtract))
         enterDigits("5")
         viewModel.onAction(CalculatorAction.Calculate)
-        assertEquals("15", viewModel.state.value.number1)
+        assertEquals("9", viewModel.state.value.expression)
+        assertEquals(2, viewModel.state.value.history.size)
 
-        // Pressing a digit right after '=' starts a fresh number
-        viewModel.onAction(CalculatorAction.Number(9))
-        assertEquals("9", viewModel.state.value.number1)
+        // Pressing a digit right after '=' starts a fresh expression
+        viewModel.onAction(CalculatorAction.Number(1))
+        viewModel.onAction(CalculatorAction.Number(0))
+        assertEquals("10", viewModel.state.value.expression)
         assertEquals("", viewModel.state.value.previousExpression)
+
+        // 10 - 2 × 3 = 4
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Subtract))
+        enterDigits("2")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Multiply))
+        enterDigits("3")
+        assertEquals("4", viewModel.state.value.livePreview)
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("4", viewModel.state.value.expression)
+
+        // 100 ÷ 10 ÷ 5 = 2 (left-to-right associativity)
+        enterDigits("100")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Divide))
+        enterDigits("10")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Divide))
+        enterDigits("5")
+        assertEquals("2", viewModel.state.value.livePreview)
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("2", viewModel.state.value.expression)
+    }
+
+    @Test
+    fun fullPemdasHierarchyParenthesesAndClosingScientificPanelPreserveExpression() = runTest {
+        // Open scientific panel and enter 4(2-5)²÷2+5-20
+        viewModel.onAction(CalculatorAction.ToggleScientific)
+        assertTrue(viewModel.state.value.isScientificExpanded)
+
+        enterDigits("4")
+        viewModel.onAction(CalculatorAction.OpenParenthesis)
+        enterDigits("2")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Subtract))
+        enterDigits("5")
+        viewModel.onAction(CalculatorAction.CloseParenthesis)
+        viewModel.onAction(CalculatorAction.Square)
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Divide))
+        enterDigits("2")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Add))
+        enterDigits("5")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Subtract))
+        enterDigits("20")
+
+        assertEquals("4(2-5)²÷2+5-20", viewModel.state.value.expression)
+        assertEquals("3", viewModel.state.value.livePreview)
+
+        // Closing scientific panel keeps the parenthesized expression and evaluates it properly
+        viewModel.onAction(CalculatorAction.ToggleScientific)
+        assertFalse(viewModel.state.value.isScientificExpanded)
+        assertEquals("4(2-5)²÷2+5-20", viewModel.state.value.expression)
+
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("3", viewModel.state.value.expression)
+        assertEquals("4(2-5)²÷2+5-20", viewModel.state.value.history.first().expression)
+        assertEquals("3", viewModel.state.value.history.first().result)
+
+        // -2² = -4
+        viewModel.onAction(CalculatorAction.Clear)
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Subtract))
+        enterDigits("2")
+        viewModel.onAction(CalculatorAction.Square)
+        assertEquals("-2²", viewModel.state.value.expression)
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("-4", viewModel.state.value.expression)
+
+        // 2^3^2 = 512 (right-associative exponentiation)
+        viewModel.onAction(CalculatorAction.Clear)
+        enterDigits("2")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Power))
+        enterDigits("3")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Power))
+        enterDigits("2")
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("512", viewModel.state.value.expression)
+    }
+
+    @Test
+    fun scientificFunctionsWaitForArgumentAndRespectAngleUnit() = runTest {
+        // sin(30) in DEG = 0.5
+        viewModel.onAction(CalculatorAction.ScientificFunction("sin"))
+        assertEquals("sin(", viewModel.state.value.expression)
+        enterDigits("30")
+        viewModel.onAction(CalculatorAction.CloseParenthesis)
+        assertEquals("sin(30)", viewModel.state.value.expression)
+        assertEquals("0.5", viewModel.state.value.livePreview)
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("0.5", viewModel.state.value.expression)
+
+        // Switch to RAD: sin(π÷6) = 0.5
+        viewModel.onAction(CalculatorAction.ToggleAngleUnit)
+        assertTrue(viewModel.state.value.useRadians)
+        viewModel.onAction(CalculatorAction.ScientificFunction("sin"))
+        viewModel.onAction(CalculatorAction.Constant("π"))
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Divide))
+        enterDigits("6")
+        viewModel.onAction(CalculatorAction.CloseParenthesis)
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("0.5", viewModel.state.value.expression)
+    }
+
+    @Test
+    fun preventsInconsistentDoubleOperatorsAllowsUnaryMinusAndCapsLength() = runTest {
+        // 2++3 collapses to 2+3
+        enterDigits("2")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Add))
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Add))
+        enterDigits("3")
+        assertEquals("2+3", viewModel.state.value.expression)
+        assertEquals("5", viewModel.state.value.livePreview)
+
+        // 2×-3 allows unary minus and ignores second '-'
+        viewModel.onAction(CalculatorAction.Clear)
+        enterDigits("2")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Multiply))
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Subtract))
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Subtract))
+        enterDigits("3")
+        assertEquals("2×-3", viewModel.state.value.expression)
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("-6", viewModel.state.value.expression)
+
+        // Expression length is bounded
+        viewModel.onAction(CalculatorAction.Clear)
+        repeat(CalculatorViewModel.MAX_EXPRESSION_LENGTH + 25) {
+            viewModel.onAction(CalculatorAction.Number(9))
+        }
+        assertEquals(CalculatorViewModel.MAX_EXPRESSION_LENGTH, viewModel.state.value.expression.length)
     }
 
     @Test
@@ -120,39 +250,36 @@ class CalculatorViewModelTest {
 
         viewModel.onAction(CalculatorAction.Clear)
         val s = viewModel.state.value
-        assertEquals("", s.number1)
-        assertEquals("", s.number2)
-        assertNull(s.operation)
+        assertEquals("", s.expression)
         assertEquals("", s.previousExpression)
         assertEquals("", s.livePreview)
         assertNull(s.errorMessage)
     }
 
     @Test
-    fun deleteRemovesSecondOperandThenOperationThenFirstOperandAndClearsErrors() = runTest {
+    fun deleteRemovesOneCharacterAtATimeAndClearsErrors() = runTest {
         enterDigits("12")
         viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Add))
         enterDigits("34")
 
         viewModel.onAction(CalculatorAction.Delete)
-        assertEquals("3", viewModel.state.value.number2)
+        assertEquals("12+3", viewModel.state.value.expression)
         assertEquals("15", viewModel.state.value.livePreview)
 
         viewModel.onAction(CalculatorAction.Delete)
-        assertEquals("", viewModel.state.value.number2)
-        assertEquals(CalculatorOperation.Add, viewModel.state.value.operation)
+        assertEquals("12+", viewModel.state.value.expression)
+        assertEquals("", viewModel.state.value.livePreview)
 
         viewModel.onAction(CalculatorAction.Delete)
-        assertNull(viewModel.state.value.operation)
-        assertEquals("12", viewModel.state.value.number1)
+        assertEquals("12", viewModel.state.value.expression)
 
         viewModel.onAction(CalculatorAction.Delete)
-        assertEquals("1", viewModel.state.value.number1)
+        assertEquals("1", viewModel.state.value.expression)
 
         viewModel.onAction(CalculatorAction.Delete)
-        assertEquals("", viewModel.state.value.number1)
+        assertEquals("", viewModel.state.value.expression)
 
-        // Delete clears error state
+        // Delete clears error state while keeping expression editable
         enterDigits("5")
         viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Divide))
         enterDigits("0")
@@ -161,26 +288,115 @@ class CalculatorViewModelTest {
 
         viewModel.onAction(CalculatorAction.Delete)
         assertNull(viewModel.state.value.errorMessage)
-        assertEquals("", viewModel.state.value.number1)
+        assertEquals("5÷0", viewModel.state.value.expression)
     }
 
     @Test
-    fun percentageAndErrorSequencesProduceExpectedResultsAndTypedUiText() = runTest {
-        // 200 + 10% = 220
-        enterDigits("200")
+    fun percentageInsideExpressionEvaluatesAllCasesAccurately() = runTest {
+        // 50+10% = 55
+        enterDigits("50")
         viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Add))
         enterDigits("10")
         viewModel.onAction(CalculatorAction.Percentage)
-        assertEquals("20", viewModel.state.value.number2)
+        assertEquals("50+10%", viewModel.state.value.expression)
+        assertEquals("55", viewModel.state.value.livePreview)
         viewModel.onAction(CalculatorAction.Calculate)
-        assertEquals("220", viewModel.state.value.number1)
+        assertEquals("55", viewModel.state.value.expression)
 
-        // Unary negative root produces typed UiText error
+        // 200×10% = 20
+        enterDigits("200")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Multiply))
+        enterDigits("10")
+        viewModel.onAction(CalculatorAction.Percentage)
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("20", viewModel.state.value.expression)
+
+        // 50% = 0.5
+        enterDigits("50")
+        viewModel.onAction(CalculatorAction.Percentage)
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("0.5", viewModel.state.value.expression)
+
+        // 200-10% = 180
+        enterDigits("200")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Subtract))
+        enterDigits("10")
+        viewModel.onAction(CalculatorAction.Percentage)
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("180", viewModel.state.value.expression)
+    }
+
+    @Test
+    fun errorsForDivisionByZeroUnclosedParenthesesAndDomainShowTypedMessages() = runTest {
+        // Division by zero
+        enterDigits("8")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Divide))
+        enterDigits("0")
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals(UiText.StringResource(R.string.error_division_by_zero), viewModel.state.value.errorMessage)
+
+        // Unclosed parentheses
         viewModel.onAction(CalculatorAction.Clear)
+        enterDigits("5")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Add))
+        viewModel.onAction(CalculatorAction.OpenParenthesis)
+        enterDigits("2")
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals(UiText.StringResource(R.string.error_unbalanced_parentheses), viewModel.state.value.errorMessage)
+
+        // Domain error: sqrt(-9)
+        viewModel.onAction(CalculatorAction.Clear)
+        viewModel.onAction(CalculatorAction.SquareRoot)
         enterDigits("9")
         viewModel.onAction(CalculatorAction.ToggleSign)
-        viewModel.onAction(CalculatorAction.SquareRoot)
+        viewModel.onAction(CalculatorAction.CloseParenthesis)
+        assertEquals("√(-9)", viewModel.state.value.expression)
+        viewModel.onAction(CalculatorAction.Calculate)
         assertEquals(UiText.StringResource(R.string.error_negative_root), viewModel.state.value.errorMessage)
+
+        // Domain error: log(0)
+        viewModel.onAction(CalculatorAction.Clear)
+        viewModel.onAction(CalculatorAction.ScientificFunction("log"))
+        enterDigits("0")
+        viewModel.onAction(CalculatorAction.CloseParenthesis)
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals(UiText.StringResource(R.string.error_log_positive), viewModel.state.value.errorMessage)
+    }
+
+    @Test
+    fun largeResultsPreserveFullBigDecimalInternallyAndUseScientificFrom1e15() = runTest {
+        // 14-digit product (< 1e15) is shown in full plain form, not truncated to 9 digits
+        enterDigits("123456789")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Multiply))
+        enterDigits("100000")
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("12345678900000", viewModel.state.value.expression)
+
+        // 10^15 uses scientific notation for display
+        viewModel.onAction(CalculatorAction.Clear)
+        enterDigits("10")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Power))
+        enterDigits("15")
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("1E15", viewModel.state.value.expression)
+
+        // Internal BigDecimal keeps full precision beyond displayed scientific digits:
+        // (10^16 + 1) - 10^16 == 1
+        viewModel.onAction(CalculatorAction.Clear)
+        enterDigits("10")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Power))
+        enterDigits("16")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Add))
+        enterDigits("1")
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("1E16", viewModel.state.value.expression)
+
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Subtract))
+        enterDigits("10")
+        viewModel.onAction(CalculatorAction.Operation(CalculatorOperation.Power))
+        enterDigits("16")
+        viewModel.onAction(CalculatorAction.Calculate)
+        assertEquals("1", viewModel.state.value.expression)
     }
 
     private fun enterDigits(digits: String) {
