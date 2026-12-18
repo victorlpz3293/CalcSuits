@@ -68,7 +68,7 @@ Si en futuras versiones se incorporan funciones opcionales que impliquen nuevos 
 
 ## 7. Contacto
 
-Si tienes preguntas sobre esta Política de Privacidad o sobre el tratamiento de datos en CalcSuits, puedes abrir un *issue* en el repositorio oficial del proyecto o consultar la documentación en [README.md](README.md).
+Si tienes preguntas sobre esta Política de Privacidad o sobre el tratamiento de datos en CalcSuits, puedes escribir a **vlopez@victorlpz3293.me**, abrir un *issue* en el repositorio oficial del proyecto o consultar la documentación en [README.md](README.md).
 
 ---
 
@@ -138,4 +138,4 @@ If future versions introduce optional features that require new permissions or n
 
 ## 7. Contact
 
-If you have questions about this Privacy Policy or about data handling in CalcSuits, you can open an issue in the official project repository or consult the documentation in [README.md](README.md).
+If you have questions about this Privacy Policy or about data handling in CalcSuits, you can write to **vlopez@victorlpz3293.me**, open an issue in the official project repository or consult the documentation in [README.md](README.md).
