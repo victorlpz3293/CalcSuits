@@ -138,13 +138,12 @@ sealed class ConversionCategory(
         icon = Icons.Default.AttachMoney,
         units = listOf(
             ConversionUnit(R.string.unit_usd, "USD", 1.0),
-            ConversionUnit(R.string.unit_eur, "EUR", 1.0 / 0.92),
-            ConversionUnit(R.string.unit_nio, "NIO", 1.0 / 36.6243),
-            ConversionUnit(R.string.unit_mxn, "MXN", 1.0 / 19.90),
-            ConversionUnit(R.string.unit_crc, "CRC", 1.0 / 442.0),
-            ConversionUnit(R.string.unit_gbp, "GBP", 1.0 / 0.78)
-        ),
-        noteRes = R.string.cat_currency_note
+            ConversionUnit(R.string.unit_eur, "EUR", null),
+            ConversionUnit(R.string.unit_nio, "NIO", null),
+            ConversionUnit(R.string.unit_mxn, "MXN", null),
+            ConversionUnit(R.string.unit_crc, "CRC", null),
+            ConversionUnit(R.string.unit_gbp, "GBP", null)
+        )
     )
 
     companion object {
@@ -157,6 +156,6 @@ sealed class ConversionCategory(
 data class ConversionUnit(
     @StringRes val nameRes: Int,
     val symbol: String,
-    val factorToBase: Double,
+    val factorToBase: Double?,
     val isTemperature: Boolean = false
 )

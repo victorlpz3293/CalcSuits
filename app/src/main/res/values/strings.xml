@@ -204,13 +204,11 @@
     <string name="cat_data">Computing &amp; storage</string>
     <string name="cat_time">Time</string>
     <string name="cat_currency">Currencies</string>
-    <string name="cat_currency_note">Approximate local reference rates (USD base)</string>
     <string name="converter_rates_updated">Updated: %1$s</string>
     <string name="converter_rates_offline_cached">Offline · rates from %1$s</string>
-    <string name="converter_rates_offline_reference">Offline · reference rates</string>
-    <string name="converter_rates_offline_default_warning">Offline without saved rates: using approximate default reference rates.</string>
+    <string name="converter_rates_connect_once">Connect to the internet once to load exchange rates</string>
+    <string name="converter_rates_retry">Retry</string>
     <string name="converter_rates_updating">Updating rates…</string>
-    <string name="converter_rate_reference_tag">reference</string>
     <string name="cd_converter_refresh_rates">Refresh exchange rates</string>
     <string name="converter_rates_attribution">Rates by %1$s</string>
     <string name="converter_error_below_absolute_zero">Temperature cannot be below absolute zero (−273.15 °C / −459.67 °F / 0 K).</string>

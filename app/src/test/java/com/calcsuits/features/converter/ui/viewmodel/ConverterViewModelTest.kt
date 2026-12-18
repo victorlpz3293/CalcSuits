@@ -116,7 +116,7 @@ class ConverterViewModelTest {
         assertEquals("36,800.00", vm.state.value.toValue)
         assertFalse(vm.state.value.isRefreshingCurrency)
         assertFalse(vm.state.value.isCurrencyOffline)
-        assertTrue(vm.state.value.referenceCurrencySymbols.isEmpty())
+        assertFalse(vm.state.value.isCurrencyRatesUnavailable)
         val status = vm.state.value.currencyStatusText as UiText.StringResource
         assertEquals(R.string.converter_rates_updated, status.resId)
     }
@@ -151,17 +151,37 @@ class ConverterViewModelTest {
         vm.onUnitChange(from = false, unit = nioUnit)
 
         assertEquals("36,500.00", vm.state.value.toValue)
+        assertTrue(vm.state.value.allUnitPreviews.isNotEmpty())
         assertTrue(vm.state.value.isCurrencyOffline)
+        assertFalse(vm.state.value.isCurrencyRatesUnavailable)
         assertFalse(vm.state.value.isRefreshingCurrency)
         val status = vm.state.value.currencyStatusText as UiText.StringResource
         assertEquals(R.string.converter_rates_offline_cached, status.resId)
     }
 
     @Test
-    fun networkFailureWithoutCacheKeepsReferenceRatesAndSetsOfflineReferenceStatus() = runTest {
+    fun networkFailureWithoutCacheDisablesResultAndShowsConnectOnceErrorUntilRetrySucceeds() = runTest {
+        var shouldFail = true
+        val remoteSnapshot = CurrencyRatesSnapshot(
+            baseCode = "USD",
+            rates = mapOf("USD" to 1.0, "EUR" to 0.91, "NIO" to 36.70, "MXN" to 19.20, "CRC" to 505.0, "GBP" to 0.78),
+            updatedAtMillis = 1_732_800_000_000L
+        )
         val repo = FakeCurrencyRepository(
             cached = null,
-            refreshHandler = { _, _ -> Result.failure(IOException("No network")) }
+            refreshHandler = { _, _ ->
+                if (shouldFail) {
+                    Result.failure(IOException("No network"))
+                } else {
+                    Result.success(
+                        CurrencyRatesResult(
+                            snapshot = remoteSnapshot,
+                            source = CurrencyRatesSource.REMOTE,
+                            isStale = false
+                        )
+                    )
+                }
+            }
         )
         val vm = ConverterViewModel(ConvertUnitsUseCase(), repo)
         vm.updateLocale(Locale.US)
@@ -170,16 +190,38 @@ class ConverterViewModelTest {
         advanceUntilIdle()
 
         assertTrue(vm.state.value.isCurrencyOffline)
-        assertTrue(vm.state.value.isUsingDefaultFallbackRates)
+        assertTrue(vm.state.value.isCurrencyRatesUnavailable)
         assertFalse(vm.state.value.isRefreshingCurrency)
-        assertEquals("920.00", vm.state.value.toValue)
-        assertEquals(setOf("EUR", "NIO", "MXN", "CRC", "GBP"), vm.state.value.referenceCurrencySymbols)
-        val status = vm.state.value.currencyStatusText as UiText.StringResource
-        assertEquals(R.string.converter_rates_offline_reference, status.resId)
+        assertEquals("", vm.state.value.toValue)
+        assertTrue(vm.state.value.allUnitPreviews.isEmpty())
+        val offlineStatus = vm.state.value.currencyStatusText as UiText.StringResource
+        assertEquals(R.string.converter_rates_connect_once, offlineStatus.resId)
+
+        // Changing input or selecting USD -> USD still refuses to calculate without loaded rates
+        vm.onValueChange("250")
+        val usdUnit = vm.state.value.availableUnits.first { it.symbol == "USD" }
+        vm.onUnitChange(from = false, unit = usdUnit)
+        assertEquals("", vm.state.value.toValue)
+        assertTrue(vm.state.value.allUnitPreviews.isEmpty())
+
+        // Retry after network comes back loads rates and enables conversion
+        shouldFail = false
+        val eurUnit = vm.state.value.availableUnits.first { it.symbol == "EUR" }
+        vm.onUnitChange(from = false, unit = eurUnit)
+        vm.refreshCurrencyRates()
+        advanceUntilIdle()
+
+        assertFalse(vm.state.value.isCurrencyOffline)
+        assertFalse(vm.state.value.isCurrencyRatesUnavailable)
+        assertFalse(vm.state.value.isRefreshingCurrency)
+        assertEquals("227.50", vm.state.value.toValue)
+        assertEquals(5, vm.state.value.allUnitPreviews.size)
+        val onlineStatus = vm.state.value.currencyStatusText as UiText.StringResource
+        assertEquals(R.string.converter_rates_updated, onlineStatus.resId)
     }
 
     @Test
-    fun manualRefreshForcesRemoteCallAndMarksMissingNioAsReference() = runTest {
+    fun manualRefreshForcesRemoteCallAndOmitsMissingCurrencyWithoutInventingRate() = runTest {
         var lastForceRefresh: Boolean? = null
         val snapshotWithoutNio = CurrencyRatesSnapshot(
             baseCode = "USD",
@@ -200,6 +242,8 @@ class ConverterViewModelTest {
             }
         )
         val vm = ConverterViewModel(ConvertUnitsUseCase(), repo)
+        vm.updateLocale(Locale.US)
+        vm.onValueChange("100")
         vm.onCategorySelected(ConversionCategory.Currency)
         advanceUntilIdle()
         assertEquals(false, lastForceRefresh)
@@ -208,8 +252,13 @@ class ConverterViewModelTest {
         advanceUntilIdle()
 
         assertEquals(true, lastForceRefresh)
-        assertTrue("NIO" in vm.state.value.referenceCurrencySymbols)
-        assertFalse("EUR" in vm.state.value.referenceCurrencySymbols)
+        assertEquals("93.00", vm.state.value.toValue)
+        val nioUnit = vm.state.value.availableUnits.first { it.symbol == "NIO" }
+        assertNull(nioUnit.factorToBase)
+        assertFalse(vm.state.value.allUnitPreviews.any { it.unit.symbol == "NIO" })
+
+        vm.onUnitChange(from = false, unit = nioUnit)
+        assertEquals("", vm.state.value.toValue)
     }
 
     @Test

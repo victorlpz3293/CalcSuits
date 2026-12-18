@@ -35,7 +35,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,6 +63,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -376,7 +378,12 @@ private fun ConverterWorkspaceView(
                         }
                     }
 
-                    CalcResultCard(contentPadding = PaddingValues(16.dp)) {
+                    val isResultDisabled = state.selectedCategory == ConversionCategory.Currency &&
+                        state.isCurrencyRatesUnavailable
+                    CalcResultCard(
+                        contentPadding = PaddingValues(16.dp),
+                        modifier = Modifier.alpha(if (isResultDisabled) 0.5f else 1f)
+                    ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -386,7 +393,11 @@ private fun ConverterWorkspaceView(
                                 Text(
                                     text = stringResource(R.string.converter_result),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = if (isResultDisabled) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    }
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 UnitDropdownPill(
@@ -405,25 +416,29 @@ private fun ConverterWorkspaceView(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = if (state.toValue.isBlank()) "—" else "${state.toValue} ${state.toUnit.symbol}",
+                                        text = if (isResultDisabled || state.toValue.isBlank()) {
+                                            "—"
+                                        } else {
+                                            "${state.toValue} ${state.toUnit.symbol}"
+                                        },
                                         style = MaterialTheme.typography.displaySmall.copy(
                                             fontFamily = JetBrainsMonoFontFamily,
                                             fontWeight = FontWeight.Bold
                                         ),
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = if (isResultDisabled) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        modifier = Modifier.testTag("converter_result_value")
                                     )
-                                    val toUnitSubtitle = if (state.toUnit.symbol in state.referenceCurrencySymbols) {
-                                        "${stringResource(state.toUnit.nameRes)} · ${stringResource(R.string.converter_rate_reference_tag)}"
-                                    } else {
-                                        stringResource(state.toUnit.nameRes)
-                                    }
                                     Text(
-                                        text = toUnitSubtitle,
+                                        text = stringResource(state.toUnit.nameRes),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                if (state.toValue.isNotBlank()) {
+                                if (!isResultDisabled && state.toValue.isNotBlank()) {
                                     IconButton(
                                         onClick = {
                                             clipboard.setText(AnnotatedString(state.toValue))
@@ -471,79 +486,107 @@ private fun ConverterWorkspaceView(
         }
     ) {
             if (state.selectedCategory == ConversionCategory.Currency) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 18.dp, end = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = if (state.isCurrencyOffline) Icons.Default.CloudOff else Icons.Default.Schedule,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = state.currencyStatusText?.asString()
-                            ?: stringResource(R.string.cat_currency_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("converter_currency_status")
-                    )
-                    IconButton(
-                        onClick = onRefreshCurrency,
-                        enabled = !state.isRefreshingCurrency,
-                        modifier = Modifier.testTag("converter_currency_refresh")
-                    ) {
-                        if (state.isRefreshingCurrency) {
-                            CircularProgressIndicator(
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .testTag("converter_currency_loading"),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = stringResource(R.string.cd_converter_refresh_rates),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-                if (state.isUsingDefaultFallbackRates) {
+                if (state.isCurrencyRatesUnavailable) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.errorContainer,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
-                            .testTag("converter_offline_default_rates_warning")
+                            .testTag("converter_currency_unavailable_card")
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.converter_rates_offline_default_warning),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CloudOff,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = state.currencyStatusText?.asString()
+                                        ?: stringResource(R.string.converter_rates_connect_once),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("converter_currency_status")
+                                )
+                            }
+                            Button(
+                                onClick = onRefreshCurrency,
+                                enabled = !state.isRefreshingCurrency,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.error,
+                                    contentColor = MaterialTheme.colorScheme.onError
+                                ),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("converter_currency_retry_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(text = stringResource(R.string.converter_rates_retry))
+                            }
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 18.dp, end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (state.isCurrencyOffline) Icons.Default.CloudOff else Icons.Default.Schedule,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = state.currencyStatusText?.asString()
+                                ?: stringResource(R.string.converter_rates_updating),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("converter_currency_status")
+                        )
+                        IconButton(
+                            onClick = onRefreshCurrency,
+                            enabled = !state.isRefreshingCurrency,
+                            modifier = Modifier.testTag("converter_currency_refresh")
+                        ) {
+                            if (state.isRefreshingCurrency) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .testTag("converter_currency_loading"),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = stringResource(R.string.cd_converter_refresh_rates),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
                 }
@@ -601,13 +644,8 @@ private fun ConverterWorkspaceView(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    val previewSymbolLabel = if (preview.unit.symbol in state.referenceCurrencySymbols) {
-                                        "${preview.unit.symbol} · ${stringResource(R.string.converter_rate_reference_tag)}"
-                                    } else {
-                                        preview.unit.symbol
-                                    }
                                     Text(
-                                        text = previewSymbolLabel,
+                                        text = preview.unit.symbol,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

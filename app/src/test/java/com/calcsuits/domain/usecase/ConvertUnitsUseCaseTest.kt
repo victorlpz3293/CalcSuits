@@ -142,23 +142,39 @@ class ConvertUnitsUseCaseTest {
     }
 
     @Test
+    fun currencyUnitsHaveUsdBaseAndNoHardcodedNonUsdFactors() {
+        val usd = unitOf(ConversionCategory.Currency, "USD")
+        assertEquals(1.0, usd.factorToBase!!, 0.0)
+
+        val nonUsd = ConversionCategory.Currency.units.filter { it.symbol != "USD" }
+        assertEquals(listOf("EUR", "NIO", "MXN", "CRC", "GBP"), nonUsd.map { it.symbol })
+        nonUsd.forEach { unit ->
+            assertEquals("Expected no hardcoded factor for ${unit.symbol}", null, unit.factorToBase)
+            assertEquals("", useCase(100.0, usd, unit, fixedDecimals = 2, locale = Locale.US))
+            assertEquals("", useCase(100.0, unit, usd, fixedDecimals = 2, locale = Locale.US))
+            assertEquals("", useCase(100.0, unit, unit, fixedDecimals = 2, locale = Locale.US))
+            assertEquals("", useCase(0.0, usd, unit, fixedDecimals = 2, locale = Locale.US))
+        }
+    }
+
+    @Test
     fun currencyUsdToEurWithFixedDecimalsAndRoundTrip() {
         val usd = unitOf(ConversionCategory.Currency, "USD")
-        val eur = unitOf(ConversionCategory.Currency, "EUR")
-        val nio = unitOf(ConversionCategory.Currency, "NIO")
-        val mxn = unitOf(ConversionCategory.Currency, "MXN")
+        val eur = unitOf(ConversionCategory.Currency, "EUR").copy(factorToBase = 1.0 / 0.90)
+        val nio = unitOf(ConversionCategory.Currency, "NIO").copy(factorToBase = 1.0 / 36.50)
+        val mxn = unitOf(ConversionCategory.Currency, "MXN").copy(factorToBase = 1.0 / 19.50)
 
         val eurFormatted = useCase(100.0, usd, eur, fixedDecimals = 2, locale = Locale.US)
-        assertEquals("92.00", eurFormatted)
+        assertEquals("90.00", eurFormatted)
 
         val backToUsd = useCase(eurFormatted.toDouble(), eur, usd, fixedDecimals = 2, locale = Locale.US)
         assertEquals("100.00", backToUsd)
 
         val largeNioFormatted = useCase(1000.0, usd, nio, fixedDecimals = 2, locale = Locale.US)
-        assertEquals("36,624.30", largeNioFormatted)
+        assertEquals("36,500.00", largeNioFormatted)
 
         val mxnFormatted = useCase(100.0, usd, mxn, fixedDecimals = 2, locale = Locale.US)
-        assertEquals("1,990.00", mxnFormatted)
+        assertEquals("1,950.00", mxnFormatted)
     }
 
     @Test

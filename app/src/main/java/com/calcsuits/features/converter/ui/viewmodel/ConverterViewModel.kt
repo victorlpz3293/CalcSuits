@@ -35,9 +35,8 @@ data class ConverterState(
     val allUnitPreviews: List<UnitConversionPreview> = emptyList(),
     val isRefreshingCurrency: Boolean = false,
     val isCurrencyOffline: Boolean = false,
-    val isUsingDefaultFallbackRates: Boolean = false,
+    val isCurrencyRatesUnavailable: Boolean = false,
     val currencyStatusText: UiText? = null,
-    val referenceCurrencySymbols: Set<String> = emptySet(),
     val inputError: UiText? = null
 )
 
@@ -52,7 +51,6 @@ class ConverterViewModel @Inject constructor(
     private var currentLocale: Locale = Locale.getDefault()
     private var currencyUnits: List<ConversionUnit> = ConversionCategory.Currency.units
     private var currencyUpdatedAtMillis: Long? = null
-    private var referenceSymbols: Set<String> = emptySet()
     private var currencyRefreshJob: Job? = null
 
     init {
@@ -81,13 +79,8 @@ class ConverterViewModel @Inject constructor(
                 } else {
                     it.currencyStatusText
                 },
-                referenceCurrencySymbols = if (category == ConversionCategory.Currency) {
-                    referenceSymbols
-                } else {
-                    emptySet()
-                },
-                isUsingDefaultFallbackRates = if (category == ConversionCategory.Currency) {
-                    currencyUpdatedAtMillis == null && it.isCurrencyOffline
+                isCurrencyRatesUnavailable = if (category == ConversionCategory.Currency) {
+                    currencyUpdatedAtMillis == null && it.isCurrencyOffline && !it.isRefreshingCurrency
                 } else {
                     false
                 }
@@ -154,6 +147,7 @@ class ConverterViewModel @Inject constructor(
                 _state.update {
                     it.copy(
                         isRefreshingCurrency = true,
+                        isCurrencyRatesUnavailable = false,
                         currencyStatusText = buildCurrencyStatusText(
                             isRefreshing = true,
                             isOffline = it.isCurrencyOffline
@@ -177,28 +171,21 @@ class ConverterViewModel @Inject constructor(
                     )
                 }
                 .onFailure {
-                    val usingDefaults = currencyUpdatedAtMillis == null
-                    if (usingDefaults) {
-                        referenceSymbols = ConversionCategory.Currency.units
-                            .map { it.symbol }
-                            .filter { it != CurrencyRepository.DEFAULT_BASE }
-                            .toSet()
-                    }
+                    val ratesUnavailable = currencyUpdatedAtMillis == null
                     _state.update {
                         it.copy(
                             isRefreshingCurrency = false,
                             isCurrencyOffline = true,
-                            isUsingDefaultFallbackRates = usingDefaults,
-                            referenceCurrencySymbols = if (it.selectedCategory == ConversionCategory.Currency) {
-                                referenceSymbols
-                            } else {
-                                it.referenceCurrencySymbols
-                            },
+                            isCurrencyRatesUnavailable =
+                                it.selectedCategory == ConversionCategory.Currency && ratesUnavailable,
                             currencyStatusText = buildCurrencyStatusText(
                                 isRefreshing = false,
                                 isOffline = true
                             )
                         )
+                    }
+                    if (_state.value.selectedCategory == ConversionCategory.Currency && ratesUnavailable) {
+                        calculateConversion()
                     }
                 }
         }
@@ -210,10 +197,9 @@ class ConverterViewModel @Inject constructor(
         isOffline: Boolean,
         isRefreshing: Boolean
     ) {
-        val (updatedUnits, fallbackSymbols) = buildCurrencyUnits(rates)
+        val updatedUnits = buildCurrencyUnits(rates)
         currencyUnits = updatedUnits
         currencyUpdatedAtMillis = updatedAtMillis
-        referenceSymbols = fallbackSymbols
 
         _state.update { current ->
             val statusText = buildCurrencyStatusText(isRefreshing = isRefreshing, isOffline = isOffline)
@@ -227,15 +213,14 @@ class ConverterViewModel @Inject constructor(
                     toUnit = syncedTo,
                     isRefreshingCurrency = isRefreshing,
                     isCurrencyOffline = isOffline,
-                    isUsingDefaultFallbackRates = false,
-                    currencyStatusText = statusText,
-                    referenceCurrencySymbols = fallbackSymbols
+                    isCurrencyRatesUnavailable = false,
+                    currencyStatusText = statusText
                 )
             } else {
                 current.copy(
                     isRefreshingCurrency = isRefreshing,
                     isCurrencyOffline = isOffline,
-                    isUsingDefaultFallbackRates = false,
+                    isCurrencyRatesUnavailable = false,
                     currencyStatusText = statusText
                 )
             }
@@ -245,19 +230,19 @@ class ConverterViewModel @Inject constructor(
         }
     }
 
-    private fun buildCurrencyUnits(rates: Map<String, Double>): Pair<List<ConversionUnit>, Set<String>> {
-        val fallbackSymbols = mutableSetOf<String>()
-        val units = ConversionCategory.Currency.units.map { defaultUnit ->
-            val liveRate = rates[defaultUnit.symbol]
-            if (liveRate != null && liveRate.isFinite() && liveRate > 0.0) {
-                defaultUnit.copy(factorToBase = 1.0 / liveRate)
+    private fun buildCurrencyUnits(rates: Map<String, Double>): List<ConversionUnit> =
+        ConversionCategory.Currency.units.map { unit ->
+            if (unit.symbol == CurrencyRepository.DEFAULT_BASE) {
+                unit.copy(factorToBase = 1.0)
             } else {
-                fallbackSymbols += defaultUnit.symbol
-                defaultUnit
+                val liveRate = rates[unit.symbol]
+                if (liveRate != null && liveRate.isFinite() && liveRate > 0.0) {
+                    unit.copy(factorToBase = 1.0 / liveRate)
+                } else {
+                    unit.copy(factorToBase = null)
+                }
             }
         }
-        return units to fallbackSymbols
-    }
 
     private fun updateCurrencyStatusText() {
         _state.update { current ->
@@ -275,8 +260,8 @@ class ConverterViewModel @Inject constructor(
         if (timestamp == null) {
             return when {
                 isRefreshing -> UiText.StringResource(R.string.converter_rates_updating)
-                isOffline -> UiText.StringResource(R.string.converter_rates_offline_reference)
-                else -> UiText.StringResource(R.string.cat_currency_note)
+                isOffline -> UiText.StringResource(R.string.converter_rates_connect_once)
+                else -> UiText.StringResource(R.string.converter_rates_updating)
             }
         }
         val formattedDate = formatTimestamp(timestamp, currentLocale)
@@ -297,6 +282,10 @@ class ConverterViewModel @Inject constructor(
 
     private fun calculateConversion() {
         val current = _state.value
+        if (current.selectedCategory == ConversionCategory.Currency && currencyUpdatedAtMillis == null) {
+            _state.update { it.copy(toValue = "", allUnitPreviews = emptyList(), inputError = null) }
+            return
+        }
         val value = current.fromValue.toDoubleOrNull()
         if (value == null) {
             _state.update { it.copy(toValue = "", allUnitPreviews = emptyList(), inputError = null) }
@@ -316,11 +305,16 @@ class ConverterViewModel @Inject constructor(
         val result = convertUseCase(value, current.fromUnit, current.toUnit, fixedDecimals, currentLocale)
         val previews = current.availableUnits
             .filter { it.symbol != current.fromUnit.symbol }
-            .map { target ->
-                UnitConversionPreview(
-                    unit = target,
-                    formattedValue = convertUseCase(value, current.fromUnit, target, fixedDecimals, currentLocale)
-                )
+            .mapNotNull { target ->
+                val formatted = convertUseCase(value, current.fromUnit, target, fixedDecimals, currentLocale)
+                if (formatted.isBlank()) {
+                    null
+                } else {
+                    UnitConversionPreview(
+                        unit = target,
+                        formattedValue = formatted
+                    )
+                }
             }
         _state.update { it.copy(toValue = result, allUnitPreviews = previews, inputError = null) }
     }

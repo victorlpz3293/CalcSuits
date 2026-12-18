@@ -31,6 +31,16 @@ class ConvertUnitsUseCase @Inject constructor() {
         locale: Locale = Locale.getDefault()
     ): String {
         if (from.isTemperature && isBelowAbsoluteZero(value, from)) return ""
+        if (!from.isTemperature || !to.isTemperature) {
+            val fromFactor = from.factorToBase
+            val toFactor = to.factorToBase
+            if (fromFactor == null || toFactor == null ||
+                !fromFactor.isFinite() || !toFactor.isFinite() ||
+                fromFactor <= 0.0 || toFactor <= 0.0
+            ) {
+                return ""
+            }
+        }
         if (from.symbol == to.symbol) return formatDouble(value, fixedDecimals, locale, IDENTITY_SIGNIFICANT_DIGITS)
 
         if (from.isTemperature && to.isTemperature) {
@@ -53,9 +63,11 @@ class ConvertUnitsUseCase @Inject constructor() {
             return formatBigDecimal(BigDecimal.ZERO, fixedDecimals, locale)
         }
 
+        val fromFactor = from.factorToBase ?: return ""
+        val toFactor = to.factorToBase ?: return ""
         val baseValue = BigDecimal.valueOf(value)
-            .multiply(BigDecimal.valueOf(from.factorToBase), mathContext)
-        val result = baseValue.divide(BigDecimal.valueOf(to.factorToBase), mathContext)
+            .multiply(BigDecimal.valueOf(fromFactor), mathContext)
+        val result = baseValue.divide(BigDecimal.valueOf(toFactor), mathContext)
         return formatBigDecimal(result, fixedDecimals, locale)
     }
 
