@@ -93,6 +93,18 @@ CalcSuits/
 
 ---
 
+## Verificación para Google Play
+
+Para cumplir con el requisito de alineación de páginas de **16 KB** en librerías nativas de 64 bits (`arm64-v8a` y `x86_64`) en Android 15+, el repositorio incluye el script `scripts/check_16kb_alignment.sh`:
+
+```bash
+bash scripts/check_16kb_alignment.sh app/build/outputs/bundle/release/app-release.aab
+```
+
+El flujo de CI **Release** (`.github/workflows/release.yml`) ejecuta automáticamente esta verificación tras compilar el AAB de lanzamiento y detiene el proceso si detecta alguna librería sin alinear.
+
+---
+
 ## Documentación y cumplimiento
 
 - **Hoja de ruta:** [ROADMAP.md](ROADMAP.md)

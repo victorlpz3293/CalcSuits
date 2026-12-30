@@ -70,3 +70,9 @@
     volatile <fields>;
 }
 -dontwarn kotlinx.coroutines.debug.**
+
+# =====================================================================
+# ONNX Runtime (JNI for local OCR)
+# =====================================================================
+-keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**

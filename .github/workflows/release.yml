@@ -59,6 +59,13 @@ jobs:
       - name: Run Unit Tests and Build Release AAB
         run: ./gradlew testDebugUnitTest bundleRelease --stacktrace
 
+      - name: Check 16 KB page alignment
+        continue-on-error: false
+        run: |
+          set -euo pipefail
+          AAB_FILE=$(find app/build/outputs/bundle/release -maxdepth 1 -name '*.aab' | head -n 1)
+          bash scripts/check_16kb_alignment.sh "${AAB_FILE}"
+
       - name: Verify AAB signature and print SHA-256 fingerprint
         run: |
           set -euo pipefail
